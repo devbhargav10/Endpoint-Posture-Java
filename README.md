@@ -27,6 +27,8 @@ The Linux backend profile does not launch `powershell.exe` or run the local work
 | Worker | Windows Java 21 runtime | Separately packaged; service installation and real Windows SCM/DPAPI acceptance remain environment-specific. |
 | Infrastructure | Terraform, AWS provider 6.62 | VPC/subnet/security-group and private RDS foundation only. It does not create compute, ALB/TLS ingress, runner fleet, IAM workload roles, VPN/site routes, or monitoring. |
 
+Deployment: the application is deployed on AWS, configured manually through the AWS Console. Terraform currently covers only the network and database foundation; automating the rest is planned.
+
 ## Run locally with Docker Compose
 
 PowerShell example that generates local-only values in the current shell (nothing is written to source control):
