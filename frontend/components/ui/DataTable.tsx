@@ -33,6 +33,7 @@ interface DataTableProps<T> {
   minWidth?: number;
   /** Extra content on the left of the toolbar (e.g. a title). */
   toolbarLeft?: ReactNode;
+  showPagination?: boolean;
 }
 
 function readProp(row: unknown, key: string): unknown {
@@ -57,6 +58,7 @@ export function DataTable<T>({
   pageSizeOptions,
   minWidth = 720,
   toolbarLeft,
+  showPagination = true,
 }: DataTableProps<T>) {
   const list = rows ?? [];
   const pager = usePagination(list, defaultPageSize, csvFilename);
@@ -122,7 +124,7 @@ export function DataTable<T>({
         </table>
       </div>
 
-      {rows !== null && (
+      {showPagination && rows !== null && (
         <PaginationBar
           page={pager.page}
           pageCount={pager.pageCount}

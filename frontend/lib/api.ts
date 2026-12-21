@@ -63,11 +63,7 @@ export interface HardwareHealthResponse {
   }[];
 }
 
-export type JobType =
-  | "POSTURE_CHECK"
-  | "HARDWARE_CHECK"
-  | "DIAGNOSTIC_CHECK"
-  | "SECURITY_CHECK";
+export type JobType = "POSTURE_CHECK" | "HARDWARE_CHECK" | "DIAGNOSTIC_CHECK" | "SECURITY_CHECK";
 
 export type JobStatus = "QUEUED" | "RUNNING" | "COMPLETE" | "FAILED";
 
@@ -308,6 +304,9 @@ export interface PageResponse<T> {
   size: number;
 }
 
+export const DEFAULT_PAGE_SIZE = 25;
+export const MAX_PAGE_SIZE = 200;
+
 export interface HardwareListItem {
   endpointId: string;
   hostname: string | null;
@@ -349,7 +348,7 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
-    readonly body: unknown = null,
+    readonly body: unknown = null
   ) {
     super(message);
     this.name = "ApiError";
@@ -401,7 +400,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     if (path === "/api/v1/auth/login") {
       throw new ApiError(
         "Invalid username or password. Accounts are locked for a few minutes after repeated failed attempts.",
-        res.status,
+        res.status
       );
     }
 
@@ -417,7 +416,8 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
 
   const body = await readResponseBody(res);
   if (!res.ok) {
-    const fallback = res.status === 403 ? "Your role does not allow this action" : `Request failed: ${res.status}`;
+    const fallback =
+      res.status === 403 ? "Your role does not allow this action" : `Request failed: ${res.status}`;
     throw new ApiError(responseMessage(body, fallback), res.status, body);
   }
 
@@ -438,41 +438,43 @@ export const api = {
       }),
     }),
 
-  getEndpoint: (id: string) =>
-    request<EndpointResponse>(`/api/v1/endpoints/${id}`),
+  getEndpoint: (id: string) => request<EndpointResponse>(`/api/v1/endpoints/${id}`),
 
-  latestPosture: (id: string) =>
-    request<AssessmentResponse | null>(
-      `/api/v1/endpoints/${id}/posture/latest`,
-    ),
+  latestPosture: (id: string) => request<AssessmentResponse | null>(`/api/v1/endpoints/${id}/posture/latest`),
 
   latestPostureOrNull: (id: string) =>
-    request<AssessmentResponse | null>(
-      `/api/v1/endpoints/${id}/posture/latest`,
+    request<AssessmentResponse | null>(`/api/v1/endpoints/${id}/posture/latest`),
+
+  postureHistory: (id: string) => request<AssessmentResponse[]>(`/api/v1/endpoints/${id}/posture`),
+
+  postureHistoryPage: (id: string, page = 0, size = DEFAULT_PAGE_SIZE) =>
+    request<PageResponse<AssessmentResponse>>(
+      `/api/v1/endpoints/${id}/posture/page?page=${page}&size=${size}`
     ),
-
-  postureHistory: (id: string) =>
-    request<AssessmentResponse[]>(`/api/v1/endpoints/${id}/posture`),
-
-  postureHistoryPage: (id: string, page = 0, size = 25) => request<PageResponse<AssessmentResponse>>(`/api/v1/endpoints/${id}/posture/page?page=${page}&size=${size}`),
 
   latestHardwareOrNull: (id: string) =>
-    request<HardwareHealthResponse | null>(
-      `/api/v1/endpoints/${id}/hardware-health/latest`,
-    ),
+    request<HardwareHealthResponse | null>(`/api/v1/endpoints/${id}/hardware-health/latest`),
 
   hardwareHistory: (id: string) =>
-    request<HardwareHealthResponse[]>(
-      `/api/v1/endpoints/${id}/hardware-health`,
+    request<HardwareHealthResponse[]>(`/api/v1/endpoints/${id}/hardware-health`),
+
+  hardwareHistoryPage: (id: string, page = 0, size = DEFAULT_PAGE_SIZE) =>
+    request<PageResponse<HardwareHealthResponse>>(
+      `/api/v1/endpoints/${id}/hardware-health/page?page=${page}&size=${size}`
     ),
 
-  hardwareHistoryPage: (id: string, page = 0, size = 25) => request<PageResponse<HardwareHealthResponse>>(`/api/v1/endpoints/${id}/hardware-health/page?page=${page}&size=${size}`),
+  diagnosticsHistoryPage: (id: string, page = 0, size = DEFAULT_PAGE_SIZE) =>
+    request<PageResponse<DiagnosticResponse>>(
+      `/api/v1/endpoints/${id}/diagnostics/page?page=${page}&size=${size}`
+    ),
 
-  diagnosticsHistoryPage: (id: string, page = 0, size = 25) => request<PageResponse<DiagnosticResponse>>(`/api/v1/endpoints/${id}/diagnostics/page?page=${page}&size=${size}`),
+  securityIndicatorsHistoryPage: (id: string, page = 0, size = DEFAULT_PAGE_SIZE) =>
+    request<PageResponse<SecurityIndicatorResponse>>(
+      `/api/v1/endpoints/${id}/security-indicators/page?page=${page}&size=${size}`
+    ),
 
-  securityIndicatorsHistoryPage: (id: string, page = 0, size = 25) => request<PageResponse<SecurityIndicatorResponse>>(`/api/v1/endpoints/${id}/security-indicators/page?page=${page}&size=${size}`),
-
-  sessionsHistoryPage: (id: string, page = 0, size = 25) => request<PageResponse<SessionEvent>>(`/api/v1/endpoints/${id}/sessions/page?page=${page}&size=${size}`),
+  sessionsHistoryPage: (id: string, page = 0, size = DEFAULT_PAGE_SIZE) =>
+    request<PageResponse<SessionEvent>>(`/api/v1/endpoints/${id}/sessions/page?page=${page}&size=${size}`),
 
   hardwarePage: (
     p: {
@@ -480,11 +482,11 @@ export const api = {
       size?: number;
       q?: string;
       band?: string;
-    } = {},
+    } = {}
   ) => {
     const qs = new URLSearchParams({
       page: String(p.page ?? 0),
-      size: String(p.size ?? 25),
+      size: String(p.size ?? DEFAULT_PAGE_SIZE),
     });
 
     if (p.q?.trim()) {
@@ -495,20 +497,15 @@ export const api = {
       qs.set("band", p.band);
     }
 
-    return request<PageResponse<HardwareListItem>>(
-      `/api/v1/hardware-health/page?${qs}`,
-    );
+    return request<PageResponse<HardwareListItem>>(`/api/v1/hardware-health/page?${qs}`);
   },
 
-  hardwareSummary: () =>
-    request<HardwareSummary>("/api/v1/hardware-health/summary"),
+  hardwareSummary: () => request<HardwareSummary>("/api/v1/hardware-health/summary"),
 
   latestPostureBatch: (ids: string[]) =>
     ids.length === 0
       ? Promise.resolve([] as AssessmentResponse[])
-      : request<AssessmentResponse[]>(
-          `/api/v1/posture/latest/batch?ids=${ids.join(",")}`,
-        ),
+      : request<AssessmentResponse[]>(`/api/v1/posture/latest/batch?ids=${ids.join(",")}`),
 
   endpointBriefs: async (ids: string[]) => {
     const out: Record<string, EndpointBrief> = {};
@@ -517,8 +514,8 @@ export const api = {
       Object.assign(
         out,
         await request<Record<string, EndpointBrief>>(
-          `/api/v1/endpoints/briefs?ids=${ids.slice(i, i + 100).join(",")}`,
-        ),
+          `/api/v1/endpoints/briefs?ids=${ids.slice(i, i + 100).join(",")}`
+        )
       );
     }
 
@@ -526,37 +523,44 @@ export const api = {
   },
 
   latestDiagnosticOrNull: (id: string) =>
-    request<DiagnosticResponse | null>(
-      `/api/v1/endpoints/${id}/diagnostics/latest`,
-    ),
+    request<DiagnosticResponse | null>(`/api/v1/endpoints/${id}/diagnostics/latest`),
 
-  diagnosticHistory: (id: string) =>
-    request<DiagnosticResponse[]>(`/api/v1/endpoints/${id}/diagnostics`),
+  diagnosticHistory: (id: string) => request<DiagnosticResponse[]>(`/api/v1/endpoints/${id}/diagnostics`),
 
   latestSecurityOrNull: (id: string) =>
-    request<SecurityIndicatorResponse | null>(
-      `/api/v1/endpoints/${id}/security-indicators/latest`,
-    ),
+    request<SecurityIndicatorResponse | null>(`/api/v1/endpoints/${id}/security-indicators/latest`),
 
   securityHistory: (id: string) =>
-    request<SecurityIndicatorResponse[]>(
-      `/api/v1/endpoints/${id}/security-indicators`,
-    ),
+    request<SecurityIndicatorResponse[]>(`/api/v1/endpoints/${id}/security-indicators`),
 
-  sessionHistory: (id: string) =>
-    request<SessionEvent[]>(`/api/v1/endpoints/${id}/sessions`),
+  sessionHistory: (id: string) => request<SessionEvent[]>(`/api/v1/endpoints/${id}/sessions`),
 
-  dashboardSummary: () =>
-    request<DashboardSummary>("/api/v1/dashboard/summary"),
+  dashboardSummary: () => request<DashboardSummary>("/api/v1/dashboard/summary"),
 
-  dashboardTrend: (days = 7) =>
-    request<TrendPoint[]>(`/api/v1/dashboard/trend?days=${days}`),
+  dashboardTrend: (days = 7) => request<TrendPoint[]>(`/api/v1/dashboard/trend?days=${days}`),
 
-  dashboardCategories: () =>
-    request<CategoryRate[]>("/api/v1/dashboard/categories"),
+  dashboardCategories: () => request<CategoryRate[]>("/api/v1/dashboard/categories"),
 
-  listJobs: (limit = 500) =>
-    request<JobResponse[]>(`/api/v1/jobs?limit=${limit}`),
+  listJobs: (limit = 500) => request<JobResponse[]>(`/api/v1/jobs?limit=${limit}`),
+
+  jobsPage: (
+    page = 0,
+    size = DEFAULT_PAGE_SIZE,
+    signal?: AbortSignal,
+    filters: { status?: string; jobType?: string; q?: string } = {}
+  ) => {
+    const safePage = Number.isFinite(page) ? Math.max(0, Math.floor(page)) : 0;
+    const safeSize = Number.isFinite(size)
+      ? Math.min(MAX_PAGE_SIZE, Math.max(1, Math.floor(size)))
+      : DEFAULT_PAGE_SIZE;
+    const qs = new URLSearchParams({ page: String(safePage), size: String(safeSize) });
+    if (filters.status && filters.status !== "ALL") qs.set("status", filters.status);
+    if (filters.jobType && filters.jobType !== "ALL") qs.set("jobType", filters.jobType);
+    if (filters.q?.trim()) qs.set("q", filters.q.trim());
+    return request<PageResponse<JobResponse>>(`/api/v1/jobs/page?${qs}`, {
+      signal,
+    });
+  },
 
   listJobsForEndpoint: (id: string, limit = 100) =>
     request<JobResponse[]>(`/api/v1/jobs/endpoint/${id}?limit=${limit}`),
@@ -607,11 +611,11 @@ export const api = {
       q?: string;
       connected?: boolean;
       status?: string;
-    } = {},
+    } = {}
   ) => {
     const qs = new URLSearchParams({
       page: String(p.page ?? 0),
-      size: String(p.size ?? 25),
+      size: String(p.size ?? DEFAULT_PAGE_SIZE),
     });
 
     if (p.q?.trim()) {
@@ -626,17 +630,13 @@ export const api = {
       qs.set("status", p.status);
     }
 
-    return request<PageResponse<EndpointListItem>>(
-      `/api/v1/endpoints/page?${qs}`,
-    );
+    return request<PageResponse<EndpointListItem>>(`/api/v1/endpoints/page?${qs}`);
   },
 
   endpointNames: (ids: string[]) =>
     ids.length === 0
       ? Promise.resolve({} as Record<string, string>)
-      : request<Record<string, string>>(
-          `/api/v1/endpoints/names?ids=${ids.join(",")}`,
-        ),
+      : request<Record<string, string>>(`/api/v1/endpoints/names?ids=${ids.join(",")}`),
 
   bulkEnqueue: (jobType: JobType) =>
     request<{ queued: number }>("/api/v1/jobs/bulk", {
@@ -656,8 +656,17 @@ export const api = {
     return request<IseActionAudit[]>(`/api/v1/audit/ise-actions?${qs}`);
   },
 
-  auditActionsPage: (p: { page?: number; size?: number; endpointId?: string; actionType?: string; succeeded?: boolean; q?: string } = {}) => {
-    const qs = new URLSearchParams({ page: String(p.page ?? 0), size: String(p.size ?? 25) });
+  auditActionsPage: (
+    p: {
+      page?: number;
+      size?: number;
+      endpointId?: string;
+      actionType?: string;
+      succeeded?: boolean;
+      q?: string;
+    } = {}
+  ) => {
+    const qs = new URLSearchParams({ page: String(p.page ?? 0), size: String(p.size ?? DEFAULT_PAGE_SIZE) });
     if (p.endpointId) qs.set("endpointId", p.endpointId);
     if (p.actionType && p.actionType !== "ALL") qs.set("actionType", p.actionType);
     if (p.succeeded !== undefined) qs.set("succeeded", String(p.succeeded));
@@ -665,13 +674,15 @@ export const api = {
     return request<PageResponse<IseActionAudit>>(`/api/v1/audit/ise-actions/page?${qs}`);
   },
 
-  auditSummary: () => request<{ total: number; sharePosture: number; restrict: number; succeeded: number }>("/api/v1/audit/ise-actions/summary"),
+  auditSummary: () =>
+    request<{ total: number; sharePosture: number; restrict: number; succeeded: number }>(
+      "/api/v1/audit/ise-actions/summary"
+    ),
 
-  iseActionsStatePage: (page = 0, size = 25) =>
+  iseActionsStatePage: (page = 0, size = DEFAULT_PAGE_SIZE) =>
     request<PageResponse<IseActionState>>(`/api/v1/ise/actions/state/page?page=${page}&size=${size}`),
 
-  iseActionsState: () =>
-    request<IseActionState[]>("/api/v1/ise/actions/state"),
+  iseActionsState: () => request<IseActionState[]>("/api/v1/ise/actions/state"),
 
   iseStatus: () => request<IseStatus>("/api/v1/ise/status"),
 
@@ -685,7 +696,8 @@ export const api = {
 
   policyHistory: () => request<AppPolicy[]>("/api/v1/policy/apps/history"),
 
-  policyHistoryPage: (page = 0, size = 25) => request<PageResponse<AppPolicy>>(`/api/v1/policy/apps/history/page?page=${page}&size=${size}`),
+  policyHistoryPage: (page = 0, size = DEFAULT_PAGE_SIZE) =>
+    request<PageResponse<AppPolicy>>(`/api/v1/policy/apps/history/page?page=${page}&size=${size}`),
 
   updatePolicy: (requiredApps: string[], blockedApps: string[]) =>
     request<AppPolicy>("/api/v1/policy/apps", {
@@ -698,7 +710,8 @@ export const api = {
 
   users: () => request<UserView[]>("/api/v1/users"),
 
-  usersPage: (page = 0, size = 25) => request<PageResponse<UserView>>(`/api/v1/users/page?page=${page}&size=${size}`),
+  usersPage: (page = 0, size = DEFAULT_PAGE_SIZE) =>
+    request<PageResponse<UserView>>(`/api/v1/users/page?page=${page}&size=${size}`),
 
   createUser: (username: string, password: string, role: UserRole) =>
     request<UserView>("/api/v1/users", {
@@ -715,7 +728,7 @@ export const api = {
     patch: {
       role?: UserRole;
       enabled?: boolean;
-    },
+    }
   ) =>
     request<UserView>(`/api/v1/users/${id}`, {
       method: "PATCH",
@@ -737,7 +750,8 @@ export const api = {
 
   listWarranty: () => request<WarrantyView[]>("/api/v1/warranty"),
 
-  warrantyPage: (page = 0, size = 25) => request<PageResponse<WarrantyView>>(`/api/v1/warranty/page?page=${page}&size=${size}`),
+  warrantyPage: (page = 0, size = DEFAULT_PAGE_SIZE) =>
+    request<PageResponse<WarrantyView>>(`/api/v1/warranty/page?page=${page}&size=${size}`),
 
   uploadWarrantyCsv: (file: File): Promise<WarrantyUploadResult> => {
     const form = new FormData();

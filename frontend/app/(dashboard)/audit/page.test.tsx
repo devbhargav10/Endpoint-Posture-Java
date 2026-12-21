@@ -44,7 +44,7 @@ const page = (items: { id: string }[], pageNo: number, total: number) => ({
 beforeEach(() => {
   auditActionsPage.mockReset();
   auditSummary.mockReset().mockResolvedValue({ total: 50, sharePosture: 10, restrict: 20, succeeded: 40 });
-  auditActionsPage.mockResolvedValue(page([{ id: "row-a" }], 0, 2));
+  auditActionsPage.mockResolvedValue(page([{ id: "row-a" }], 0, 51));
 });
 
 afterEach(() => {
@@ -52,18 +52,18 @@ afterEach(() => {
 });
 
 describe("audit pagination interactions", () => {
-  it("loads the next page and does not append duplicate audit rows", async () => {
+  it("loads one server page at a time using the shared pagination controls", async () => {
     auditActionsPage.mockImplementation(({ page: pageNo }: { page: number }) =>
-      Promise.resolve(pageNo === 0 ? page([{ id: "row-a" }], 0, 2) : page([{ id: "row-a" }, { id: "row-b" }], 1, 3)),
+      Promise.resolve(pageNo === 0 ? page([{ id: "row-a" }], 0, 51) : page([{ id: "row-b" }], 1, 51)),
     );
     render(<AuditPage />);
 
     await screen.findByText("row-a");
-    fireEvent.click(screen.getByRole("button", { name: "Load older actions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
     await screen.findByText("row-b");
 
     expect(auditActionsPage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, size: 25 }));
-    expect(screen.getAllByTestId("audit-row").map((row) => row.textContent)).toEqual(["row-a", "row-b"]);
+    expect(screen.getAllByTestId("audit-row").map((row) => row.textContent)).toEqual(["row-b"]);
   });
 
   it("keeps action, result and text filters in the page request", async () => {

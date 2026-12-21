@@ -17,6 +17,7 @@ import { api, IseActionAudit } from "@/lib/api";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Column, DataTable } from "@/components/ui/DataTable";
 import { PageResponse } from "@/lib/api";
+import { PaginationBar } from "@/components/ui/PaginationBar";
 
 const columns: Column<IseActionAudit>[] = [
   {
@@ -108,27 +109,27 @@ export default function AuditPage() {
   const [error, setError] = useState<string | null>(null);
   const requestSequence = useRef(0);
   const [pageResult, setPageResult] = useState<PageResponse<IseActionAudit> | null>(null);
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(25);
   const [summary, setSummary] = useState<{ total: number; sharePosture: number; restrict: number; succeeded: number } | null>(null);
   const [q, setQ] = useState("");
   const [actionFilter, setActionFilter] = useState<string>("ALL");
   const [resultFilter, setResultFilter] = useState<string>("ALL");
 
-  const loadData = useCallback(async (page = 0, append = false) => {
+  const loadData = useCallback(async (requestedPage = page) => {
     const sequence = ++requestSequence.current;
     setLoading(true);
     try {
       const [data, stats] = await Promise.all([
-        api.auditActionsPage({ page, size: 25, actionType: actionFilter, succeeded: resultFilter === "ALL" ? undefined : resultFilter === "SUCCESS", q }),
+        api.auditActionsPage({ page: requestedPage, size: pageSize, actionType: actionFilter, succeeded: resultFilter === "ALL" ? undefined : resultFilter === "SUCCESS", q }),
         api.auditSummary(),
       ]);
       if (sequence !== requestSequence.current) return;
       setError(null);
       setPageResult(data);
-      setRows((previous) => {
-        if (!append || !previous) return data.items;
-        const known = new Set(previous.map((row) => row.id));
-        return [...previous, ...data.items.filter((row) => !known.has(row.id))];
-      });
+      setRows(data.items);
+      setPage(data.page);
+      setPageSize(data.size);
       setSummary(stats);
     } catch (e) {
       if (sequence === requestSequence.current) {
@@ -138,12 +139,12 @@ export default function AuditPage() {
     } finally {
       if (sequence === requestSequence.current) setLoading(false);
     }
-  }, [actionFilter, resultFilter, q]);
+  }, [actionFilter, resultFilter, q, page, pageSize]);
 
   useEffect(() => {
-    const timer = setTimeout(() => { void loadData(); }, q ? 250 : 0);
+    const timer = setTimeout(() => { void loadData(page); }, q ? 250 : 0);
     return () => clearTimeout(timer);
-  }, [loadData]);
+  }, [loadData, page]);
 
   const stats = useMemo(() => {
     const total = summary?.total ?? 0;
@@ -224,7 +225,7 @@ export default function AuditPage() {
           <input
             type="text"
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => { setQ(e.target.value); setPage(0); }}
             placeholder="Search by action, operator, or details…"
             className="w-full rounded-lg border border-border bg-base py-1.5 pl-9 pr-3 text-xs text-ink outline-none placeholder:text-muted focus:border-accent"
           />
@@ -233,7 +234,7 @@ export default function AuditPage() {
         <div className="flex flex-wrap items-center gap-2">
           <select
             value={actionFilter}
-            onChange={(e) => setActionFilter(e.target.value)}
+            onChange={(e) => { setActionFilter(e.target.value); setPage(0); }}
             className="rounded-lg border border-border bg-panel px-2.5 py-1.5 text-xs text-ink outline-none focus:border-accent"
           >
             <option value="ALL">All Action Types</option>
@@ -244,7 +245,7 @@ export default function AuditPage() {
 
           <select
             value={resultFilter}
-            onChange={(e) => setResultFilter(e.target.value)}
+            onChange={(e) => { setResultFilter(e.target.value); setPage(0); }}
             className="rounded-lg border border-border bg-panel px-2.5 py-1.5 text-xs text-ink outline-none focus:border-accent"
           >
             <option value="ALL">All Results</option>
@@ -271,12 +272,17 @@ export default function AuditPage() {
         minWidth={860}
         toolbarLeft={pageResult ? `${pageResult.total} matching record${pageResult.total === 1 ? "" : "s"}` : undefined}
       />
-      {pageResult && rows && rows.length < pageResult.total && (
-        <div className="flex justify-center">
-          <button disabled={loading} onClick={() => void loadData(pageResult.page + 1, true)} className="rounded-lg border border-border px-4 py-2 text-xs text-ink disabled:opacity-50">
-            {loading ? "Loading…" : "Load older actions"}
-          </button>
-        </div>
+      {pageResult && rows && (
+        <PaginationBar
+          page={pageResult.page + 1}
+          pageCount={Math.max(1, Math.ceil(pageResult.total / pageResult.size))}
+          pageSize={pageResult.size}
+          total={pageResult.total}
+          from={pageResult.total === 0 ? 0 : pageResult.page * pageResult.size + 1}
+          to={Math.min(pageResult.total, (pageResult.page + 1) * pageResult.size)}
+          setPage={(nextPage) => setPage(Math.max(0, nextPage - 1))}
+          setPageSize={(nextSize) => { setPageSize(nextSize); setPage(0); }}
+        />
       )}
     </div>
   );

@@ -31,14 +31,14 @@ public class AuditQueryController {
     }
 
     @Operation(summary = "Page through ISE actions, newest first",
-            description = "Zero-based page; size defaults to 100 and is capped at 500. Filters are applied before paging.")
+            description = "Zero-based page; size defaults to 25 and is capped at 200. Filters are applied before paging.")
     @GetMapping("/ise-actions/page")
     public PageResponse<IseActionAudit> page(@RequestParam(required = false) UUID endpointId,
                                              @RequestParam(required = false) String actionType,
                                              @RequestParam(required = false) Boolean succeeded,
                                              @RequestParam(required = false) String q,
                                              @RequestParam(defaultValue = "0") int page,
-                                             @RequestParam(defaultValue = "100") int size) {
+                                             @RequestParam(defaultValue = "" + ApiPaging.DEFAULT_SIZE) int size) {
         var pageable = ApiPaging.of(page, size);
         String search = q == null || q.isBlank() ? null : q.trim();
         List<IseActionAudit> items = repository.findPageFiltered(endpointId, actionType, succeeded, search,

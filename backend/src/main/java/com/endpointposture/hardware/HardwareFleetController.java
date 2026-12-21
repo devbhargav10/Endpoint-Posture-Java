@@ -1,5 +1,6 @@
 package com.endpointposture.hardware;
 
+import com.endpointposture.api.ApiPaging;
 import com.endpointposture.endpoint.dto.PageResponse;
 import com.endpointposture.hardware.dto.HardwareHealthResponse;
 import com.endpointposture.hardware.dto.HardwareListItem;
@@ -47,7 +48,7 @@ public class HardwareFleetController {
             description = "page is zero-based; size 1..200. band: HEALTHY, WARNING, DEGRADED, CRITICAL, FAILED, LAST_FAILED, NO_REPORT.")
     @GetMapping("/page")
     public PageResponse<HardwareListItem> page(@RequestParam(defaultValue = "0") int page,
-                                               @RequestParam(defaultValue = "25") int size,
+                                               @RequestParam(defaultValue = "" + ApiPaging.DEFAULT_SIZE) int size,
                                                @RequestParam(required = false) String q,
                                                @RequestParam(required = false) String band) {
         return queryService.page(page, size, q, band);

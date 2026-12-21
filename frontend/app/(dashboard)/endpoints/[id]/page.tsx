@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -31,6 +31,7 @@ import {
   SessionEvent,
   DiagnosticResponse,
   SecurityIndicatorResponse,
+  PageResponse,
 } from "@/lib/api";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ConnectionDot } from "@/components/ui/ConnectionDot";
@@ -38,6 +39,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { TrendChart, ChartSeries } from "@/components/dashboard/TrendChart";
 import { SecurityIndicatorsTab } from "@/components/endpoints/SecurityIndicatorsTab";
 import { can, DENIED_HINT } from "@/lib/permissions";
+import { PaginationBar } from "@/components/ui/PaginationBar";
 
 
 type ActionResult = { success: boolean; detail: string };
@@ -65,9 +67,11 @@ export default function EndpointDetailPage() {
 
   const [endpoint, setEndpoint] = useState<EndpointResponse | null>(null);
   const [posture, setPosture] = useState<AssessmentResponse | null>(null);
-  const [postureHistory, setPostureHistory] = useState<AssessmentResponse[]>([]);
+  const [postureHistory, setPostureHistory] = useState<PageResponse<AssessmentResponse> | null>(null);
+  const [posturePage, setPosturePage] = useState(0);
   const [hardware, setHardware] = useState<HardwareHealthResponse | null>(null);
-  const [hardwareHistory, setHardwareHistory] = useState<HardwareHealthResponse[]>([]);
+  const [hardwareHistory, setHardwareHistory] = useState<PageResponse<HardwareHealthResponse> | null>(null);
+  const [hardwarePage, setHardwarePage] = useState(0);
   const [jobs, setJobs] = useState<JobResponse[]>([]);
   const [audits, setAudits] = useState<IseActionAudit[]>([]);
 
@@ -75,11 +79,17 @@ export default function EndpointDetailPage() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
-  const [sessions, setSessions] = useState<SessionEvent[]>([]);
+  const [sessions, setSessions] = useState<PageResponse<SessionEvent> | null>(null);
+  const [sessionsPage, setSessionsPage] = useState(0);
   const [diagnostic, setDiagnostic] = useState<DiagnosticResponse | null>(null);
-  const [diagnosticHistory, setDiagnosticHistory] = useState<DiagnosticResponse[]>([]);
+  const [diagnosticHistory, setDiagnosticHistory] = useState<PageResponse<DiagnosticResponse> | null>(null);
+  const [diagnosticsPage, setDiagnosticsPage] = useState(0);
   const [security, setSecurity] = useState<SecurityIndicatorResponse | null>(null);
-  const [securityHistory, setSecurityHistory] = useState<SecurityIndicatorResponse[]>([]);
+  const [securityHistory, setSecurityHistory] = useState<PageResponse<SecurityIndicatorResponse> | null>(null);
+  const [securityPage, setSecurityPage] = useState(0);
+  const historyRequestId = useRef(0);
+  const endpointRequestId = useRef(0);
+  const [historyErrors, setHistoryErrors] = useState<Record<string, string>>({});
 
   const [activeTab, setActiveTab] = useState<
     "posture" | "hardware" | "diagnostics" | "security" | "jobs" | "audit" | "sessions"
@@ -91,54 +101,80 @@ export default function EndpointDetailPage() {
   const mayRestrict = can("restrict");
 
   const loadAll = useCallback(async () => {
+    const requestId = ++endpointRequestId.current;
     setLoading(true);
     try {
       const ep = await api.getEndpoint(id);
+      if (requestId !== endpointRequestId.current) return;
       setEndpoint(ep);
 
       const [
         postureRes,
-        histRes,
         hwRes,
-        hwHistRes,
         jobsRes,
         auditRes,
-        sessionsRes,
         diagRes,
-        diagHistRes,
         secRes,
-        secHistRes,
       ] = await Promise.allSettled([
         api.latestPostureOrNull(id),
-        api.postureHistory(id),
         api.latestHardwareOrNull(id),
-        api.hardwareHistory(id),
         api.listJobsForEndpoint(id),
         api.auditActions(id),
-        api.sessionHistory(id),
         api.latestDiagnosticOrNull(id),
-        api.diagnosticHistory(id),
         api.latestSecurityOrNull(id),
-        api.securityHistory(id),
       ]);
 
+      if (requestId !== endpointRequestId.current) return;
+
       if (postureRes.status === "fulfilled") setPosture(postureRes.value);
-      if (histRes.status === "fulfilled") setPostureHistory(histRes.value);
       if (hwRes.status === "fulfilled") setHardware(hwRes.value);
-      if (hwHistRes.status === "fulfilled") setHardwareHistory(hwHistRes.value);
       if (jobsRes.status === "fulfilled") setJobs(jobsRes.value);
       if (auditRes.status === "fulfilled") setAudits(auditRes.value);
-      if (sessionsRes.status === "fulfilled") setSessions(sessionsRes.value);
       if (diagRes.status === "fulfilled") setDiagnostic(diagRes.value);
-      if (diagHistRes.status === "fulfilled") setDiagnosticHistory(diagHistRes.value);
       if (secRes.status === "fulfilled") setSecurity(secRes.value);
-      if (secHistRes.status === "fulfilled") setSecurityHistory(secHistRes.value);
     } catch {
       // Endpoint might not exist
     } finally {
-      setLoading(false);
+      if (requestId === endpointRequestId.current) setLoading(false);
     }
   }, [id]);
+
+  useEffect(() => {
+    setPosturePage(0);
+    setHardwarePage(0);
+    setSessionsPage(0);
+    setDiagnosticsPage(0);
+    setSecurityPage(0);
+    setPostureHistory(null);
+    setHardwareHistory(null);
+    setSessions(null);
+    setDiagnosticHistory(null);
+    setSecurityHistory(null);
+  }, [id]);
+
+  useEffect(() => {
+    const requestId = ++historyRequestId.current;
+    setHistoryErrors({});
+    const requests = [
+      api.postureHistoryPage(id, posturePage),
+      api.hardwareHistoryPage(id, hardwarePage),
+      api.sessionsHistoryPage(id, sessionsPage),
+      api.diagnosticsHistoryPage(id, diagnosticsPage),
+      api.securityIndicatorsHistoryPage(id, securityPage),
+    ] as const;
+    Promise.allSettled(requests).then((results) => {
+      if (requestId !== historyRequestId.current) return;
+      const setters = [setPostureHistory, setHardwareHistory, setSessions, setDiagnosticHistory, setSecurityHistory] as const;
+      const keys = ["posture", "hardware", "sessions", "diagnostics", "security"] as const;
+      const errors: Record<string, string> = {};
+      results.forEach((result, index) => {
+        if (result.status === "fulfilled") setters[index](result.value as never);
+        else errors[keys[index]] = result.reason instanceof Error ? result.reason.message : "Unable to load history.";
+      });
+      setHistoryErrors(errors);
+    });
+    return () => { historyRequestId.current++; };
+  }, [id, posturePage, hardwarePage, sessionsPage, diagnosticsPage, securityPage]);
 
   useEffect(() => {
     loadAll();
@@ -417,7 +453,7 @@ export default function EndpointDetailPage() {
             ["hardware", "Hardware Health"],
             ["diagnostics", "Diagnostics"],
             ["security", "Security Indicators"],
-            ["sessions", `Sessions (${sessions.length})`],
+            ["sessions", `Sessions (${sessions?.total ?? 0})`],
             ["jobs", `Job Queue (${jobs.length})`],
             ["audit", `ISE Audit Log (${audits.length})`],
           ] as const
@@ -516,13 +552,14 @@ export default function EndpointDetailPage() {
                 </div>
               </div>
 
-              {postureHistory.length > 1 && (
+              {((postureHistory?.total ?? 0) > 0 || !!historyErrors.posture) && (
                 <div className="panel p-5">
                   <div className="mb-4 text-xs font-semibold uppercase tracking-wider text-muted">
-                    Assessment History ({postureHistory.length} runs)
+                    Assessment History ({postureHistory?.total ?? 0} runs)
                   </div>
+                  {postureHistory?.items.length === 0 && !historyErrors.posture && <p className="text-xs text-muted">No posture history recorded.</p>}
                   <div className="divide-y divide-border/40 text-xs">
-                    {postureHistory.map((h) => (
+                    {postureHistory?.items.map((h) => (
                       <div
                         key={h.id}
                         className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0"
@@ -539,6 +576,7 @@ export default function EndpointDetailPage() {
                       </div>
                     ))}
                   </div>
+                  <HistoryPager page={postureHistory} error={historyErrors.posture} onPage={setPosturePage} />
                 </div>
               )}
             </>
@@ -620,7 +658,7 @@ export default function EndpointDetailPage() {
 
               {/* Hardware Health Trend Chart (V4) */}
               {(() => {
-                const validHardwareRuns = hardwareHistory
+                const validHardwareRuns = (hardwareHistory?.items ?? [])
                   .filter((r) => r.succeeded && r.overallScore != null)
                   .sort((a, b) => new Date(a.collectedAt).getTime() - new Date(b.collectedAt).getTime());
 
@@ -682,6 +720,7 @@ export default function EndpointDetailPage() {
                   </div>
                 );
               })()}
+              <HistoryPager page={hardwareHistory} error={historyErrors.hardware} onPage={setHardwarePage} />
 
               <div className="panel p-5">
                 <div className="mb-4 text-xs font-semibold uppercase tracking-wider text-muted">
@@ -752,12 +791,15 @@ export default function EndpointDetailPage() {
       )}
       {/* Tab: Endpoint 360 diagnostics */}
       {activeTab === "diagnostics" && (
-        <DiagnosticsTab latest={diagnostic} history={diagnosticHistory} />
+        <DiagnosticsTab latest={diagnostic} historyPage={diagnosticHistory} error={historyErrors.diagnostics} onPage={setDiagnosticsPage} />
       )}
 
       {/* Tab: Security Indicators */}
       {activeTab === "security" && (
-        <SecurityIndicatorsTab latest={security} history={securityHistory} />
+        <>
+          <SecurityIndicatorsTab latest={security} history={securityHistory?.items ?? []} historyTotal={securityHistory?.total ?? 0} />
+          <HistoryPager page={securityHistory} error={historyErrors.security} onPage={setSecurityPage} />
+        </>
       )}
 
       {/* Tab: Session history (connect / disconnect events from ISE) */}
@@ -777,17 +819,17 @@ export default function EndpointDetailPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/40">
-                {sessions.length === 0 && (
+                {(sessions?.items.length ?? 0) === 0 && !historyErrors.sessions && (
                   <tr>
                     <td colSpan={4} className="py-8 text-center text-muted">
                       No connect or disconnect events recorded for this device yet.
                     </td>
                   </tr>
                 )}
-                {sessions.map((s, i) => {
+                {sessions?.items.map((s, i) => {
                   const connected = s.eventType === "CONNECTED";
                   // Newest first, so the next (newer) event is at i - 1. It ends this period.
-                  const next = i > 0 ? sessions[i - 1] : null;
+                  const next = i > 0 ? sessions.items[i - 1] : null;
                   const duration = next
                     ? formatDuration(s.eventAt, next.eventAt)
                     : connected
@@ -816,6 +858,7 @@ export default function EndpointDetailPage() {
               </tbody>
             </table>
           </div>
+          <HistoryPager page={sessions} error={historyErrors.sessions} onPage={setSessionsPage} />
         </div>
       )}
 
@@ -961,11 +1004,16 @@ function ProbeCard({ title, ok, lines }: { title: string; ok: boolean | null; li
 
 function DiagnosticsTab({
   latest,
-  history,
+  historyPage,
+  error,
+  onPage,
 }: {
   latest: DiagnosticResponse | null;
-  history: DiagnosticResponse[];
+  historyPage: PageResponse<DiagnosticResponse> | null;
+  error?: string;
+  onPage: (page: number) => void;
 }) {
+  const history = historyPage?.items ?? [];
   if (!latest) {
     return (
       <div className="panel p-8 text-center text-xs text-muted">
@@ -1116,13 +1164,13 @@ function DiagnosticsTab({
         )}
       </div>
 
-      {history.length > 1 && (
+      {((historyPage?.total ?? 0) > 0 || error) && (
         <div className="panel p-5">
           <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">
-            Run history ({history.length})
+            Run history ({historyPage?.total ?? 0})
           </div>
           <div className="divide-y divide-border/40 text-xs">
-            {history.slice(0, 15).map((h) => (
+            {history.map((h) => (
               <div key={h.id} className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0">
                 <div className="flex items-center gap-2.5">
                   <StatusBadge value={h.status === "OK" && h.band ? h.band : h.status} />
@@ -1134,8 +1182,24 @@ function DiagnosticsTab({
               </div>
             ))}
           </div>
+          <HistoryPager page={historyPage} error={error} onPage={onPage} />
         </div>
       )}
     </div>
   );
+}
+
+function HistoryPager<T>({
+  page,
+  error,
+  onPage,
+}: {
+  page: PageResponse<T> | null;
+  error?: string;
+  onPage: (page: number) => void;
+}) {
+  if (error) return <div role="alert" className="p-3 text-xs text-bad">History could not be loaded: {error}</div>;
+  if (!page) return <div role="status" className="p-3 text-xs text-muted">Loading history…</div>;
+  if (page.total === 0) return <div className="p-3 text-xs text-muted">No history recorded.</div>;
+  return <PaginationBar page={page.page + 1} pageCount={Math.max(1, Math.ceil(page.total / page.size))} pageSize={page.size} total={page.total} from={page.page * page.size + 1} to={page.page * page.size + page.items.length} setPage={(value) => onPage(Math.max(0, value - 1))} setPageSize={() => onPage(0)} pageSizeOptions={[25]} />;
 }

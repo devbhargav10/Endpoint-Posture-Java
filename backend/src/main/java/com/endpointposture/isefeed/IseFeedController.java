@@ -51,11 +51,11 @@ public class IseFeedController {
     }
 
     @Operation(summary = "Interactive paged preview of the ISE feed",
-            description = "ADMIN only. Zero-based page; size defaults to 100 and is capped at 500. ISE ingestion remains capped at 50,000.")
+            description = "ADMIN only. Zero-based page; size defaults to 25 and is capped at 200. ISE ingestion remains capped at 50,000.")
     @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/endpoints/preview")
     public Feed preview(@RequestParam(defaultValue = "0") int page,
-                        @RequestParam(defaultValue = "100") int size,
+                        @RequestParam(defaultValue = "" + ApiPaging.DEFAULT_SIZE) int size,
                         Authentication auth) {
         var pageable = ApiPaging.of(page, size);
         return feedService.fetch(pageable.getPageNumber(), pageable.getPageSize(), auth.getName());
@@ -74,10 +74,10 @@ public class IseFeedController {
     }
 
     @Operation(summary = "Page through sharing-rule history, newest first",
-            description = "Zero-based page; size defaults to 100 and is capped at 500.")
+            description = "Zero-based page; size defaults to 25 and is capped at 200.")
     @GetMapping("/sharing-rule/history/page")
     public PageResponse<Rule> historyPage(@RequestParam(defaultValue = "0") int page,
-                                          @RequestParam(defaultValue = "100") int size) {
+                                          @RequestParam(defaultValue = "" + ApiPaging.DEFAULT_SIZE) int size) {
         var pageable = ApiPaging.of(page, size);
         return new PageResponse<>(ruleService.history(pageable.getPageNumber(), pageable.getPageSize()),
                 ruleService.historyCount(), pageable.getPageNumber(), pageable.getPageSize());
