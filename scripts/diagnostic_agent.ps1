@@ -17,12 +17,10 @@
         $env:POSTURE_API_KEY = "<value of app.posture.api-key>"
         .\diagnostic_agent.ps1
 
-    REMOTE REQUIREMENTS: WinRM enabled on the target (Enable-PSRemoting) and
-    reachable from this machine. Connecting by IP address to a machine that is
-    not in your domain also needs it listed in this machine's WinRM
-    TrustedHosts, for example:
-        Set-Item WSMan:\localhost\Client\TrustedHosts -Value "10.66.1.*" -Force
-    When that is missing, the report says so in its detail text.
+    REMOTE REQUIREMENTS: WinRM HTTPS enabled on TCP 5986 and reachable from
+    this machine. Use a DNS name matching a trusted server certificate.
+    IP targets, HTTP WinRM, TrustedHosts shortcuts, and DCOM fallback are
+    unsupported. Certificate validation is not bypassed.
 
     -Mac is passed by JobWorker so a WINRM_UNAVAILABLE report can still be
     attached to the right device. A local run derives it automatically.

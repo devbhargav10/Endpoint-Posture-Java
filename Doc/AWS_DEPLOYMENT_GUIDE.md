@@ -93,7 +93,7 @@ Then add inbound rules:
 | lab-db | PostgreSQL | 5432 | lab-backend |
 | lab-db | PostgreSQL | 5432 | lab-frontend (admin access, see Stage 3) |
 | lab-target | RDP | 3389 | My IP |
-| lab-target | All TCP | 0-65535 | lab-backend (lab shortcut so WinRM/DCOM both work) |
+| lab-target | Custom TCP | 5986 | lab-backend |
 
 "My IP" changes when your ISP changes it. If RDP or SSH stops working, update the rule.
 
@@ -333,7 +333,7 @@ Check: Command Center loads, System Health page says DEGRADED because ISE is unr
 
 ## Stage 8: A real device to check (half a day)
 
-1. Launch `ep-target`: Windows Server 2022, `t3.medium`, key pair `ep-key`, security group `lab-target`. Give it a private DNS name covered by a trusted server certificate. Restrict inbound WinRM HTTPS to the backend security group.
+1. Launch `ep-target`: Windows Server 2022, `t3.medium`, key pair `ep-key`, security group `lab-target`. Give it a private DNS name covered by a trusted server certificate. Allow inbound TCP 5986 only from the backend security group; do not add broad TCP or DCOM/RPC rules.
 2. RDP to it, PowerShell as Administrator, start WinRM, then configure an HTTPS listener on TCP 5986 using that certificate:
    ```powershell
    Set-Service WinRM -StartupType Automatic
