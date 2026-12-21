@@ -92,7 +92,7 @@ flowchart TB
     API -->|queue work| Q[(PostgreSQL job queue)]
     Q --> W[Local JobWorker or remote worker-runtime]
     W --> PS[PowerShell collection script]
-    PS -->|CIM / WinRM / DCOM| PC[Windows endpoint]
+    PS -->|CIM / WinRM HTTPS :5986| PC[Windows endpoint]
     PS -->|report JSON| API
     API -->|save evidence| DB[(PostgreSQL evidence tables)]
     DB -->|queries| API
