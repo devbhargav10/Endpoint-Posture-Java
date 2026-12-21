@@ -1119,12 +1119,12 @@ try {
     }
     catch {
         Write-Host `
-            "ERROR querying $ComputerName after connecting: $($_.Exception.Message)" `
+            "ERROR: Endpoint posture query failed after connection. Sensitive exception details were suppressed." `
             -ForegroundColor Red
 
         $OverallStatus = "ERROR"
 
-        if ($OutputOnly) { Write-WorkerOutputEnvelope "POSTURE_CHECK" "FAILED" $null @($_.Exception.Message) @(); exit 1 }
+        if ($OutputOnly) { Write-WorkerOutputEnvelope "POSTURE_CHECK" "FAILED" $null @("Endpoint posture query failed after connection.") @(); exit 1 }
             $FailResult = [ordered]@{
             jobId     = $JobId
             computer  = if ($OS) {
@@ -1135,7 +1135,7 @@ try {
             }
             compliant = $null
             status    = "ERROR"
-            detail    = "Connected, but the posture query itself failed: $($_.Exception.Message)"
+            detail    = "Connected, but the endpoint posture query failed. Sensitive exception details were suppressed."
             submitted = $false
         }
 

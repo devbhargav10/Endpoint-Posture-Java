@@ -105,6 +105,13 @@ try {
         Assert-True ($agentSource -notmatch '(?i)DCOM\s+first|fallback\s+to\s+CIM/DCOM|Port\s+5985') `
             "$agentName contains an insecure transport path."
     }
+    $postureSource = Get-Content -LiteralPath (Join-Path $scriptRoot "posture_agent.ps1") -Raw
+    Assert-True (-not $postureSource.Contains('ERROR querying $ComputerName after connecting:')) `
+        "Posture query failures must not log raw endpoint exception details."
+    Assert-True (-not $postureSource.Contains('Write-WorkerOutputEnvelope "POSTURE_CHECK" "FAILED" $null @($_.Exception.Message)')) `
+        "Posture query failure envelopes must not expose raw endpoint exception details."
+    Assert-True (-not $postureSource.Contains('Connected, but the posture query itself failed: $($_.Exception.Message)')) `
+        "Posture query reports must not expose raw endpoint exception details."
 
     $credentialPath = Join-Path $tempDirectory "credential.xml"
     $dpapiProfileUnavailable = $false
