@@ -87,6 +87,9 @@ jobs:
           distribution: 'temurin'
           cache: maven
           cache-dependency-path: worker-runtime/pom.xml
+      - name: Run PowerShell WinRM and credential security tests
+        shell: powershell
+        run: ./scripts/WinRmSecurity.Tests.ps1
       - name: Build and test Windows worker
         working-directory: worker-runtime
         run: mvn -B clean verify "-Duser.timezone=UTC"

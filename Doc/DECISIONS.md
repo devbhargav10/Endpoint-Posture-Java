@@ -12,16 +12,16 @@ R1 (classification), R2 (dry-run uninstall) and R3 (real uninstall) are removed 
 
 ## D2. Backend deployment model (Working default)
 
-The backend launches `powershell.exe` and depends on CIM/DCOM, WinRM and a DPAPI-encrypted credential, so it cannot run in a Linux container as built.
+The backend launches `powershell.exe` and depends on Windows CIM, WinRM HTTPS, and a DPAPI-encrypted credential, so it cannot run in a Linux container as built.
 
 | Option | Verdict |
 | --- | --- |
 | A. Windows host or VM, jar as a service, Postgres and frontend elsewhere | **Now.** It is what has been verified. |
 | B. Windows containers | Rejected: DPAPI and credential handling get awkward, little gain. |
 | C. Split: API anywhere (Linux/containers) + small fleet of Windows runner VMs that claim jobs and run the agents | **Production target.** Build only when scale demands it. |
-| D. Rewrite collection off PowerShell | Rejected: loses CIM/DCOM, rewrites working code. |
+| D. Rewrite collection off PowerShell | Rejected: loses Windows CIM/WinRM integration and rewrites working code. |
 
-Option A specifics: Windows Server VM with JDK 21; jar as a service (WinSW or NSSM) under the same account that ran `Save-PostureCredential.ps1` (a normal dedicated service user; a gMSA cannot log on interactively to create the DPAPI file); secrets as machine environment variables; firewall open to endpoint VLANs (WinRM/DCOM) and ISE (443); `TrustedHosts` set for workgroup targets; TLS reverse proxy in front of the frontend with the API port closed to everyone else. Details: `Doc/PRODUCTION_CHECKLIST.md`. Deployment scripts (WinSW xml, service account setup, secrets, install, smoke test, Caddy proxy, Postgres backup): `deploy/`.
+Option A specifics: Windows Server VM with JDK 21; jar as a service (WinSW or NSSM) under the same account that ran `Save-PostureCredential.ps1` (a normal dedicated service user; a gMSA cannot log on interactively to create the DPAPI file); secrets as machine environment variables; firewall open to approved endpoint VLANs on WinRM HTTPS TCP 5986 and ISE on 443; trusted certificates with DNS names matching the endpoints; TLS reverse proxy in front of the frontend with the API port closed to everyone else. HTTP WinRM, DCOM fallback, and `TrustedHosts` shortcuts are unsupported. Details: `Doc/PRODUCTION_CHECKLIST.md`. Deployment scripts (WinSW xml, service account setup, secrets, install, smoke test, Caddy proxy, Postgres backup): `deploy/`.
 
 Prep for C is **done**: process launching lives behind the `AgentRunner` interface (`LocalProcessAgentRunner` is the only real implementation; `SimulatedAgentRunner` exists in the `sim` profile) and `posture_job` has a `shard` column (default `default`, claims do not filter by it yet). A later remote runner claims jobs over HTTPS with its own credential, which requires TLS and a runner key.
 

@@ -61,14 +61,14 @@ function Get-SecurityCred {
             if ($NeedsRequalify) {
                 $Stored = New-Object System.Management.Automation.PSCredential("$ComputerName\$BareUser", $Stored.Password)
             }
-            Write-Host "Using stored common credential ($($Stored.UserName)) for $ComputerName" -ForegroundColor DarkGray
+            Write-Host "Using stored common credential for the remote target." -ForegroundColor DarkGray
             return $Stored
         }
         catch {
             if ($_.Exception.Message -match 'Key not valid|invalid in the current context|padding is invalid|Cryptographic') {
-                throw "Could not decrypt the stored credential at $CommonCredPath. Re-run Save-PostureCredential.ps1 under the same Windows account that runs this script."
+                throw "Could not decrypt the stored credential. Re-run Save-PostureCredential.ps1 under the same Windows account that runs this script."
             }
-            throw "Could not load stored credential from $CommonCredPath : $($_.Exception.Message)"
+            throw "Could not load stored credential. Verify the DPAPI context and credential file permissions."
         }
     }
     if (-not $Username) { $Username = Read-Host "Username on $ComputerName" }
@@ -157,7 +157,7 @@ if ($IsRemote) {
     }
     catch {
         $Status = "WINRM_UNAVAILABLE"
-        $Detail = "Could not sample connections on $ComputerName over WinRM: $($_.Exception.Message)"
+        $Detail = "Could not sample connections over WinRM HTTPS. Verify listener availability, certificate trust, and credentials."
         Write-Host "WARNING: $Detail" -ForegroundColor Yellow
     }
 }

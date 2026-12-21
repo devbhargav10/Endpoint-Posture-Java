@@ -101,15 +101,15 @@ function Get-DiagnosticCred {
                 $Stored = New-Object System.Management.Automation.PSCredential($QualifiedStoredUser, $Stored.Password)
             }
 
-            Write-Host "Using stored common credential ($($Stored.UserName)) for $ComputerName" -ForegroundColor DarkGray
+            Write-Host "Using stored common credential for the remote target." -ForegroundColor DarkGray
             return $Stored
         }
         catch {
             $ImportErr = $_.Exception.Message
             if ($ImportErr -match 'Key not valid|invalid in the current context|padding is invalid|Cryptographic') {
-                throw "Could not decrypt the stored credential at $CommonCredPath. This almost always means it was saved under a different Windows user account/session. Re-run Save-PostureCredential.ps1 under the same account/session that runs this script."
+                throw "Could not decrypt the stored credential. It may have been saved under a different Windows user account/session. Re-run Save-PostureCredential.ps1 under the same account/session that runs this script."
             }
-            throw "Could not load stored credential from $CommonCredPath : $ImportErr"
+            throw "Could not load stored credential. Verify the DPAPI context and credential file permissions."
         }
     }
 
@@ -288,7 +288,7 @@ if ($IsRemote) {
     }
     catch {
         $Status = "WINRM_UNAVAILABLE"
-        $Detail = "Could not run probes on $ComputerName over WinRM: $($_.Exception.Message)"
+        $Detail = "Could not run probes over WinRM HTTPS. Verify listener availability, certificate trust, and credentials."
         Write-Host "WARNING: $Detail" -ForegroundColor Yellow
     }
 }

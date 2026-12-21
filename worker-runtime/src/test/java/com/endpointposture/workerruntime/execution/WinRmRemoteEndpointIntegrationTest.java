@@ -25,8 +25,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Phase H / H.1 integration and contract tests for WinRM remote endpoint collection.
- * Live WinRM tests require BOTH EP_WINRM_ALLOW_REMOTE_TEST=true and EP_WINRM_TEST_HOST
- * so CI/offline runs stay deterministic and cannot accidentally target production hosts.
+ * Live WinRM tests require the explicit opt-in, a target hostname, and an exact
+ * approved-host match under the reserved .test DNS suffix.
  */
 @EnabledOnOs(OS.WINDOWS)
 class WinRmRemoteEndpointIntegrationTest {
@@ -142,7 +142,7 @@ class WinRmRemoteEndpointIntegrationTest {
     @EnabledIfEnvironmentVariable(named = "EP_WINRM_TEST_HOST", matches = ".+")
     void remotePostureInventoryCollectsExpectedFieldsAndHandlesRestrictedGracefully() throws Exception {
         String host = validatedLabHost();
-        String credPath = System.getenv("EP_WINRM_CRED_PATH");
+        String credPath = validatedCredentialPath();
 
         List<String> command = new ArrayList<>(List.of(
                 "powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive",
@@ -184,7 +184,7 @@ class WinRmRemoteEndpointIntegrationTest {
     @EnabledIfEnvironmentVariable(named = "EP_WINRM_TEST_HOST", matches = ".+")
     void remoteHardwareInventoryCollectsIdentityAndHandlesRestrictedGracefully() throws Exception {
         String host = validatedLabHost();
-        String credPath = System.getenv("EP_WINRM_CRED_PATH");
+        String credPath = validatedCredentialPath();
 
         List<String> command = new ArrayList<>(List.of(
                 "powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive",
@@ -250,10 +250,63 @@ class WinRmRemoteEndpointIntegrationTest {
 
     private static String validatedLabHost() {
         String host = System.getenv("EP_WINRM_TEST_HOST");
-        assertNotNull(host);
-        String trimmed = host.trim();
-        assertFalse(trimmed.isBlank(), "EP_WINRM_TEST_HOST must not be blank");
-        assertFalse(trimmed.contains("*") || trimmed.contains(" "), "Invalid EP_WINRM_TEST_HOST");
-        return trimmed;
+        String approved = System.getenv("EP_WINRM_APPROVED_TEST_HOST");
+        return normalizeApprovedLabHost(host, approved);
+    }
+
+    private static String validatedCredentialPath() {
+        String configured = System.getenv("EP_WINRM_CRED_PATH");
+        if (configured == null || configured.isBlank()) {
+            throw new IllegalArgumentException("EP_WINRM_CRED_PATH must identify the DPAPI credential file for the test account.");
+        }
+        Path credentialPath = Path.of(configured).toAbsolutePath().normalize();
+        if (!Files.isRegularFile(credentialPath)) {
+            throw new IllegalArgumentException("EP_WINRM_CRED_PATH must identify an existing regular file.");
+        }
+        return credentialPath.toString();
+    }
+
+    static String normalizeApprovedLabHost(String configuredHost, String approvedHost) {
+        if (configuredHost == null || configuredHost.isBlank()) {
+            throw new IllegalArgumentException("EP_WINRM_TEST_HOST must be a nonblank hostname.");
+        }
+        if (approvedHost == null || approvedHost.isBlank()) {
+            throw new IllegalArgumentException("EP_WINRM_APPROVED_TEST_HOST must be configured for live tests.");
+        }
+        String host = normalizeDnsName(configuredHost);
+        String approved = normalizeDnsName(approvedHost);
+        if (!host.endsWith(".test") || !approved.endsWith(".test")) {
+            throw new IllegalArgumentException("WinRM live tests require a hostname under the reserved .test suffix.");
+        }
+        if (!host.equals(approved)) {
+            throw new IllegalArgumentException("EP_WINRM_TEST_HOST does not exactly match EP_WINRM_APPROVED_TEST_HOST.");
+        }
+        return host;
+    }
+
+    private static String normalizeDnsName(String value) {
+        String name = value.trim().toLowerCase(java.util.Locale.ROOT);
+        if (name.endsWith(".")) name = name.substring(0, name.length() - 1);
+        if (name.length() > 253 || name.isBlank() || name.contains("*") ||
+                !name.matches("(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}")) {
+            throw new IllegalArgumentException("WinRM live-test targets must be concrete DNS hostnames; IPs, URLs, and wildcards are rejected.");
+        }
+        return name;
+    }
+
+    @Test
+    void approvedLabHostRequiresExactReservedTestHostname() {
+        assertEquals("ep-winrm-01.endpoint-posture.test",
+                normalizeApprovedLabHost("EP-WINRM-01.endpoint-posture.test.", "ep-winrm-01.endpoint-posture.test"));
+    }
+
+    @Test
+    void approvedLabHostRejectsBlankWildcardIpUrlAndUnexpectedHost() {
+        assertThrows(IllegalArgumentException.class, () -> normalizeApprovedLabHost(" ", "ep-winrm-01.endpoint-posture.test"));
+        assertThrows(IllegalArgumentException.class, () -> normalizeApprovedLabHost("*.endpoint-posture.test", "*.endpoint-posture.test"));
+        assertThrows(IllegalArgumentException.class, () -> normalizeApprovedLabHost("192.0.2.10", "192.0.2.10"));
+        assertThrows(IllegalArgumentException.class, () -> normalizeApprovedLabHost("https://ep-winrm-01.endpoint-posture.test", "ep-winrm-01.endpoint-posture.test"));
+        assertThrows(IllegalArgumentException.class, () -> normalizeApprovedLabHost("prod.example.com", "prod.example.com"));
+        assertThrows(IllegalArgumentException.class, () -> normalizeApprovedLabHost("ep-winrm-02.endpoint-posture.test", "ep-winrm-01.endpoint-posture.test"));
     }
 }

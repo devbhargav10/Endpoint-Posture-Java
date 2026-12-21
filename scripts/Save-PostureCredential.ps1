@@ -35,6 +35,8 @@ param(
     [string]$Path = "$PSScriptRoot\posture_common_cred.xml"
 )
 
+. "$PSScriptRoot\PostureCredentialStore.ps1"
+
 Write-Host "This stores ONE credential, used automatically for every device" -ForegroundColor Cyan
 Write-Host "you check - unless you explicitly override it per-device later." -ForegroundColor Cyan
 Write-Host ""
@@ -56,38 +58,22 @@ if (-not $cred) {
 $EnteredUser = $cred.UserName
 if ($EnteredUser -match '^(\d{1,3}(\.\d{1,3}){3})\\') {
     Write-Host ""
-    Write-Host "WARNING: you entered '$EnteredUser' - that's scoped to ONE specific device ($($Matches[1])), not a general credential." -ForegroundColor Yellow
-    Write-Host "This credential is meant to be used against MANY devices automatically. If you continue, it will only work against $($Matches[1]) and will silently fail Access Denied on every other device." -ForegroundColor Yellow
+    Write-Host "WARNING: this username is scoped to one specific device, not a general credential." -ForegroundColor Yellow
+    Write-Host "This credential is meant to be used against many devices automatically. It may fail on other devices." -ForegroundColor Yellow
     Write-Host ""
     Write-Host "For a credential that works everywhere, use one of:" -ForegroundColor Yellow
     Write-Host "  .\Administrator          (local account, same name on every target)" -ForegroundColor Yellow
     Write-Host "  CORP\svc-posture         (a domain service account)" -ForegroundColor Yellow
     Write-Host ""
-    $Continue = Read-Host "Save it scoped to $($Matches[1]) anyway? (Y/N)"
+    $Continue = Read-Host "Save this device-scoped credential anyway? (Y/N)"
     if ($Continue -notmatch '^[Yy]') {
-        Write-Host "Cancelled - nothing saved. Re-run and use .\Administrator or DOMAIN\user instead." -ForegroundColor Yellow
+        Write-Host "Cancelled - nothing saved. Re-run and use a local or domain account instead." -ForegroundColor Yellow
         exit 0
     }
 }
 
-$cred | Export-Clixml -Path $Path
-
-# Harden NTFS ACLs: disable inheritance and allow only current identity + SYSTEM
-try {
-    $currentUser = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-    $acl = Get-Acl -Path $Path
-    $acl.SetAccessRuleProtection($true, $false)
-    $acl.Access | ForEach-Object { [void]$acl.RemoveAccessRule($_) }
-    $userRule = New-Object System.Security.AccessControl.FileSystemAccessRule($currentUser, "FullControl", "Allow")
-    $systemRule = New-Object System.Security.AccessControl.FileSystemAccessRule("NT AUTHORITY\SYSTEM", "FullControl", "Allow")
-    $acl.AddAccessRule($userRule)
-    $acl.AddAccessRule($systemRule)
-    Set-Acl -Path $Path -AclObject $acl
-} catch {
-    Write-Warning "Credential saved with DPAPI encryption, but NTFS ACL tightening failed: $($_.Exception.Message)"
-}
+Save-PostureCredentialFile -Credential $cred -Path $Path
 
 Write-Host ""
-Write-Host "Saved to: $Path" -ForegroundColor Green
-Write-Host "posture_agent.ps1 will now use this automatically." -ForegroundColor Green
-Write-Host "Re-run this script any time to change it." -ForegroundColor DarkGray
+Write-Host "Credential initialized with DPAPI and verified user/SYSTEM file permissions." -ForegroundColor Green
+Write-Host "The posture and hardware agents will use it automatically." -ForegroundColor Green
