@@ -67,7 +67,7 @@ class UserServiceTest {
 
         assertEquals(java.util.List.of("vera", "bob", "alice"),
                 result.stream().map(User::getUsername).toList());
-        verify(users).findAll(eq(PageRequest.of(2, 500, Sort.by(
+        verify(users).findAll(eq(PageRequest.of(2, 200, Sort.by(
                 Sort.Order.asc("username").ignoreCase(), Sort.Order.asc("id")))));
     }
 

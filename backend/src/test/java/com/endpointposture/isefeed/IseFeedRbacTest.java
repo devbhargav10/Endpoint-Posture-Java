@@ -99,7 +99,7 @@ class IseFeedRbacTest {
         mvc.perform(MockMvcRequestBuilders.get(preview).param("size", "50000")
                         .with(SecurityMockMvcRequestPostProcessors.user("root").roles("ADMIN")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.size").value(500));
+                .andExpect(jsonPath("$.size").value(200));
         mvc.perform(MockMvcRequestBuilders.get(FEED).param("size", "50000")
                         .header("Authorization", basic("ise-feed", "feed-test-password")))
                 .andExpect(status().isOk())
