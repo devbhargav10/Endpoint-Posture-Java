@@ -145,10 +145,15 @@ $Detail = $null
 
 if ($IsRemote) {
     try { $Cred = Get-SecurityCred } catch { Submit-FailureAndExit $_.Exception.Message }
+    . "$PSScriptRoot\PostureWinRmTransport.ps1"
     try {
-        $Opt = New-PSSessionOption -OpenTimeout ($WinRmOpenTimeoutSec * 1000) -OperationTimeout ($WinRmOperationTimeoutSec * 1000)
-        $Result = Invoke-Command -ComputerName $ComputerName -Credential $Cred -SessionOption $Opt `
-            -ScriptBlock $SampleBlock -ArgumentList $SampleCount, $SampleIntervalSec, $MaxConnectionsPerSample -ErrorAction Stop
+        $Result = Invoke-PostureWinRmCommand `
+            -ComputerName $ComputerName `
+            -Credential $Cred `
+            -ScriptBlock $SampleBlock `
+            -ArgumentList @($SampleCount, $SampleIntervalSec, $MaxConnectionsPerSample) `
+            -OpenTimeoutSec $WinRmOpenTimeoutSec `
+            -OperationTimeoutSec $WinRmOperationTimeoutSec
     }
     catch {
         $Status = "WINRM_UNAVAILABLE"

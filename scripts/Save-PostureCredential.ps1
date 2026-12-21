@@ -72,6 +72,21 @@ if ($EnteredUser -match '^(\d{1,3}(\.\d{1,3}){3})\\') {
 
 $cred | Export-Clixml -Path $Path
 
+# Harden NTFS ACLs: disable inheritance and allow only current identity + SYSTEM
+try {
+    $currentUser = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $acl = Get-Acl -Path $Path
+    $acl.SetAccessRuleProtection($true, $false)
+    $acl.Access | ForEach-Object { [void]$acl.RemoveAccessRule($_) }
+    $userRule = New-Object System.Security.AccessControl.FileSystemAccessRule($currentUser, "FullControl", "Allow")
+    $systemRule = New-Object System.Security.AccessControl.FileSystemAccessRule("NT AUTHORITY\SYSTEM", "FullControl", "Allow")
+    $acl.AddAccessRule($userRule)
+    $acl.AddAccessRule($systemRule)
+    Set-Acl -Path $Path -AclObject $acl
+} catch {
+    Write-Warning "Credential saved with DPAPI encryption, but NTFS ACL tightening failed: $($_.Exception.Message)"
+}
+
 Write-Host ""
 Write-Host "Saved to: $Path" -ForegroundColor Green
 Write-Host "posture_agent.ps1 will now use this automatically." -ForegroundColor Green

@@ -276,18 +276,15 @@ if ($IsRemote) {
         Submit-FailureAndExit $_.Exception.Message
     }
 
+    . "$PSScriptRoot\PostureWinRmTransport.ps1"
     try {
-        $SessionOpt = New-PSSessionOption `
-            -OpenTimeout ($WinRmOpenTimeoutSec * 1000) `
-            -OperationTimeout ($WinRmOperationTimeoutSec * 1000)
-
-        $Result = Invoke-Command `
+        $Result = Invoke-PostureWinRmCommand `
             -ComputerName $ComputerName `
             -Credential $Cred `
-            -SessionOption $SessionOpt `
             -ScriptBlock $ProbeBlock `
-            -ArgumentList $DnsTestName, $InternetTarget `
-            -ErrorAction Stop
+            -ArgumentList @($DnsTestName, $InternetTarget) `
+            -OpenTimeoutSec $WinRmOpenTimeoutSec `
+            -OperationTimeoutSec $WinRmOperationTimeoutSec
     }
     catch {
         $Status = "WINRM_UNAVAILABLE"

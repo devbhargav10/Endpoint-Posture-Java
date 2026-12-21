@@ -162,28 +162,15 @@ if ($IsRemote) {
         Submit-FailureAndExit $_.Exception.Message
     }
 
+    . "$PSScriptRoot\PostureWinRmTransport.ps1"
     try {
-        $Session = New-CimSession `
+        $Session = New-PostureCimSession `
             -ComputerName $ComputerName `
             -Credential $Cred `
-            -OperationTimeoutSec $CimOperationTimeoutSec `
-            -SessionOption (New-CimSessionOption -Protocol Dcom) `
-            -ErrorAction Stop
+            -OperationTimeoutSec $CimOperationTimeoutSec
     }
     catch {
-        $DcomError = $_.Exception.Message
-        Write-Host "DCOM connection failed ($DcomError), trying WSMan/Kerberos instead..." -ForegroundColor Yellow
-
-        try {
-            $Session = New-CimSession `
-                -ComputerName $ComputerName `
-                -Credential $Cred `
-                -OperationTimeoutSec $CimOperationTimeoutSec `
-                -ErrorAction Stop
-        }
-        catch {
-            Submit-FailureAndExit "Could not connect to $ComputerName via DCOM or WSMan. Most likely causes: the account lacks admin rights on the target, wrong password/account locked, or WMI firewall rules are blocking it. WSMan error detail: $($_.Exception.Message)"
-        }
+        Submit-FailureAndExit "Could not connect to $ComputerName over WinRM HTTPS (TCP 5986). Verify WinRM HTTPS listener, certificate trust, least-privilege WMI/CIM permissions, and credentials. Detail: $($_.Exception.Message)"
     }
 
     $CimParams = @{ CimSession = $Session }

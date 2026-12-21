@@ -490,64 +490,29 @@ try {
         # -CimOperationTimeoutSec comfortably below it so this script can
         # still report a real error before it is killed.
 
+        . "$PSScriptRoot\PostureWinRmTransport.ps1"
         try {
-            $Session = New-CimSession `
+            $Session = New-PostureCimSession `
                 -ComputerName $ComputerName `
                 -Credential $Cred `
-                -OperationTimeoutSec $CimOperationTimeoutSec `
-                -SessionOption (
-                    New-CimSessionOption -Protocol Dcom
-                ) `
-                -ErrorAction Stop
+                -OperationTimeoutSec $CimOperationTimeoutSec
         }
         catch {
-            $DcomError = $_.Exception.Message
-
+            Write-Host ""
             Write-Host `
-                "DCOM connection failed ($DcomError), trying WSMan/Kerberos instead..." `
-                -ForegroundColor Yellow
+                "ERROR: Could not connect to $ComputerName over WinRM HTTPS (TCP 5986)." `
+                -ForegroundColor Red
+            Write-Host `
+                "WinRM HTTPS error detail: $($_.Exception.Message)" `
+                -ForegroundColor DarkGray
 
-            try {
-                $Session = New-CimSession `
-                    -ComputerName $ComputerName `
-                    -Credential $Cred `
-                    -OperationTimeoutSec $CimOperationTimeoutSec `
-                    -ErrorAction Stop
-            }
-            catch {
-                Write-Host ""
-                Write-Host `
-                    "ERROR: Could not connect to $ComputerName via DCOM or WSMan." `
-                    -ForegroundColor Red
-
-                Write-Host `
-                    "Most likely causes:" `
-                    -ForegroundColor Red
-
-                Write-Host `
-                    "  1. The account does not have real admin rights on $ComputerName." `
-                    -ForegroundColor Red
-
-                Write-Host `
-                    "  2. Wrong password or account locked out." `
-                    -ForegroundColor Red
-
-                Write-Host `
-                    "  3. WMI firewall rules are blocked on the target." `
-                    -ForegroundColor Red
-
-                Write-Host ""
-                Write-Host `
-                    "WSMan error detail: $($_.Exception.Message)" `
-                    -ForegroundColor DarkGray
-
-                if ($OutputOnly) { Write-WorkerOutputEnvelope "POSTURE_CHECK" "FAILED" $null @($_.Exception.Message) @(); exit 1 }
+            if ($OutputOnly) { Write-WorkerOutputEnvelope "POSTURE_CHECK" "FAILED" $null @($_.Exception.Message) @(); exit 1 }
             $FailResult = [ordered]@{
-                    jobId     = $JobId
-                    computer  = $ComputerName
-                    compliant = $null
-                    status    = "ERROR"
-                    detail    = "Could not connect via DCOM or WSMan: $($_.Exception.Message)"
+                jobId     = $JobId
+                computer  = $ComputerName
+                compliant = $null
+                status    = "ERROR"
+                detail    = "Could not connect over WinRM HTTPS (TCP 5986): $($_.Exception.Message)"
                     submitted = $false
                 }
 
@@ -557,7 +522,6 @@ try {
                 )
 
                 exit 1
-            }
         }
 
         $CimParams = @{
