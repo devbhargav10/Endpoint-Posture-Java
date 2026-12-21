@@ -1,5 +1,6 @@
 package com.endpointposture.inventory;
 
+import com.endpointposture.api.ApiPaging;
 import com.endpointposture.endpoint.dto.PageResponse;
 import com.endpointposture.inventory.InventoryController.AppRow;
 import com.endpointposture.inventory.InventoryController.PortRow;
@@ -37,13 +38,12 @@ import java.util.Map;
 @Service
 public class InventoryQueryService {
 
-    public static final int MAX_SIZE = 200;
 
     /** Separator between policy patterns in one bound parameter. PolicyService rejects control characters, so it cannot occur in a pattern. */
     private static final String SEP = "\u0001";
 
     private static final String APPS_INNER = """
-            SELECT e.hostname, e.mac_address,
+            SELECT e.id AS endpoint_id, a.ordinality AS item_ordinality, e.hostname, e.mac_address,
                    a.elem->>'name' AS name, a.elem->>'version' AS version, a.elem->>'publisher' AS publisher,
                    CASE WHEN EXISTS (SELECT 1 FROM unnest(string_to_array(?, chr(1))) AS b(p)
                                       WHERE (a.elem->>'name') ILIKE '%' || b.p || '%' ESCAPE '\\')
@@ -54,12 +54,13 @@ public class InventoryQueryService {
               FROM endpoint e
               JOIN endpoint_inventory i ON i.id = e.latest_inventory_id
               CROSS JOIN LATERAL jsonb_array_elements(
-                    CASE WHEN jsonb_typeof(i.installed_apps) = 'array' THEN i.installed_apps ELSE '[]'::jsonb END) AS a(elem)
+                    CASE WHEN jsonb_typeof(i.installed_apps) = 'array' THEN i.installed_apps ELSE '[]'::jsonb END)
+                    WITH ORDINALITY AS a(elem, ordinality)
              WHERE jsonb_typeof(a.elem) = 'object' AND coalesce(btrim(a.elem->>'name'), '') <> ''
             """;
 
     private static final String PORTS_INNER = """
-            SELECT e.hostname, e.mac_address,
+            SELECT e.id AS endpoint_id, p.ordinality AS item_ordinality, e.hostname, e.mac_address,
                    floor((p.elem->>'port')::numeric)::int AS port,
                    p.elem->>'process' AS process,
                    CASE WHEN jsonb_typeof(p.elem->'pid') = 'number' THEN (p.elem->>'pid')::numeric::int END AS pid,
@@ -67,7 +68,8 @@ public class InventoryQueryService {
               FROM endpoint e
               JOIN endpoint_inventory i ON i.id = e.latest_inventory_id
               CROSS JOIN LATERAL jsonb_array_elements(
-                    CASE WHEN jsonb_typeof(i.listening_ports) = 'array' THEN i.listening_ports ELSE '[]'::jsonb END) AS p(elem)
+                    CASE WHEN jsonb_typeof(i.listening_ports) = 'array' THEN i.listening_ports ELSE '[]'::jsonb END)
+                    WITH ORDINALITY AS p(elem, ordinality)
              WHERE jsonb_typeof(p.elem) = 'object' AND jsonb_typeof(p.elem->'port') = 'number'
             """;
 
@@ -92,8 +94,9 @@ public class InventoryQueryService {
      */
     @Transactional(readOnly = true)
     public PageResponse<AppRow> applications(int page, int size, String q, String status) {
-        int safeSize = clampSize(size);
-        int safePage = Math.max(0, page);
+        var pageable = ApiPaging.of(page, size);
+        int safeSize = pageable.getPageSize();
+        int safePage = pageable.getPageNumber();
         PolicySnapshot policy = policyService.getActive();
 
         List<Object> args = new ArrayList<>();
@@ -117,10 +120,10 @@ public class InventoryQueryService {
 
         List<Object> pageArgs = new ArrayList<>(args);
         pageArgs.add(safeSize);
-        pageArgs.add((long) safePage * safeSize);
+        pageArgs.add(pageable.getOffset());
         int version = policy.version();
         List<AppRow> rows = jdbc.query(
-                sql + " ORDER BY x.hostname NULLS LAST, x.mac_address, x.name LIMIT ? OFFSET ?",
+                sql + " ORDER BY x.hostname NULLS LAST, x.mac_address, x.name, x.endpoint_id, x.item_ordinality LIMIT ? OFFSET ?",
                 (rs, i) -> appRow(rs, version), pageArgs.toArray());
 
         return new PageResponse<>(rows, total == null ? 0 : total, safePage, safeSize);
@@ -132,8 +135,9 @@ public class InventoryQueryService {
      */
     @Transactional(readOnly = true)
     public PageResponse<PortRow> ports(int page, int size, String q, String reach) {
-        int safeSize = clampSize(size);
-        int safePage = Math.max(0, page);
+        var pageable = ApiPaging.of(page, size);
+        int safeSize = pageable.getPageSize();
+        int safePage = pageable.getPageNumber();
 
         List<Object> args = new ArrayList<>();
         StringBuilder sql = new StringBuilder("SELECT * FROM (" + PORTS_INNER + ") x WHERE true");
@@ -151,9 +155,9 @@ public class InventoryQueryService {
 
         List<Object> pageArgs = new ArrayList<>(args);
         pageArgs.add(safeSize);
-        pageArgs.add((long) safePage * safeSize);
+        pageArgs.add(pageable.getOffset());
         List<PortRow> rows = jdbc.query(
-                sql + " ORDER BY x.hostname NULLS LAST, x.mac_address, x.port LIMIT ? OFFSET ?",
+                sql + " ORDER BY x.hostname NULLS LAST, x.mac_address, x.port, x.endpoint_id, x.item_ordinality LIMIT ? OFFSET ?",
                 (rs, i) -> portRow(rs), pageArgs.toArray());
 
         return new PageResponse<>(rows, total == null ? 0 : total, safePage, safeSize);
@@ -227,10 +231,6 @@ public class InventoryQueryService {
 
     static String escapeLike(String s) {
         return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-    }
-
-    private static int clampSize(int size) {
-        return Math.max(1, Math.min(size, MAX_SIZE));
     }
 
     private static long nz(Long v) {

@@ -1,5 +1,6 @@
 package com.endpointposture.endpoint;
 
+import com.endpointposture.api.ApiPaging;
 import com.endpointposture.endpoint.dto.EndpointListItem;
 import com.endpointposture.endpoint.dto.EndpointResponse;
 import com.endpointposture.endpoint.dto.PageResponse;
@@ -48,7 +49,7 @@ public class EndpointController {
                     + "q matches hostname, MAC, IP or OS.")
     @GetMapping("/page")
     public PageResponse<EndpointListItem> page(@RequestParam(defaultValue = "0") int page,
-                                               @RequestParam(defaultValue = "25") int size,
+                                               @RequestParam(defaultValue = "" + ApiPaging.DEFAULT_SIZE) int size,
                                                @RequestParam(required = false) String q,
                                                @RequestParam(required = false) Boolean connected,
                                                @RequestParam(required = false) String status) {

@@ -7,9 +7,11 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 export function SecurityIndicatorsTab({
   latest,
   history,
+  historyTotal = history.length,
 }: {
   latest: SecurityIndicatorResponse | null;
   history: SecurityIndicatorResponse[];
+  historyTotal?: number;
 }) {
   if (!latest) {
     return (
@@ -103,13 +105,13 @@ export function SecurityIndicatorsTab({
         )}
       </div>
 
-      {history.length > 1 && (
+      {historyTotal > 0 && (
         <div className="panel p-5">
           <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">
-            Run history ({history.length})
+            Run history ({historyTotal})
           </div>
           <div className="divide-y divide-border/40 text-xs">
-            {history.slice(0, 15).map((h) => (
+            {history.map((h) => (
               <div key={h.id} className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0">
                 <div className="flex items-center gap-2.5">
                   <StatusBadge value={h.status === "OK" && h.riskLevel ? h.riskLevel : h.status} />

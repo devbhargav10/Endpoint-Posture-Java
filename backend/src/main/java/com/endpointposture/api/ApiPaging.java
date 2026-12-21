@@ -6,8 +6,8 @@ import org.springframework.data.domain.Sort;
 
 /** Shared bounds for list endpoints that accept page and size parameters. */
 public final class ApiPaging {
-    public static final int DEFAULT_SIZE = 100;
-    public static final int MAX_SIZE = 500;
+    public static final int DEFAULT_SIZE = 25;
+    public static final int MAX_SIZE = 200;
 
     private ApiPaging() {}
 

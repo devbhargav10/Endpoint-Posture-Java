@@ -38,10 +38,10 @@ public class WarrantyController {
     }
 
     @Operation(summary = "Page through warranty records, newest upload first",
-            description = "Zero-based page; size defaults to 100 and is capped at 500.")
+            description = "Zero-based page; size defaults to 25 and is capped at 200.")
     @GetMapping("/page")
     public PageResponse<WarrantyView> page(@RequestParam(defaultValue = "0") int page,
-                                           @RequestParam(defaultValue = "100") int size) {
+                                           @RequestParam(defaultValue = "" + ApiPaging.DEFAULT_SIZE) int size) {
         var pageable = ApiPaging.of(page, size);
         return new PageResponse<>(service.listAll(pageable.getPageNumber(), pageable.getPageSize()).stream()
                 .map(WarrantyView::of).toList(), service.count(), pageable.getPageNumber(), pageable.getPageSize());

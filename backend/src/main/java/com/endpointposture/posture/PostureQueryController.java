@@ -41,11 +41,11 @@ public class PostureQueryController {
     }
 
     @Operation(summary = "Page through this endpoint history, newest first",
-            description = "Zero-based page; size defaults to 100 and is capped at 500.")
+            description = "Zero-based page; size defaults to 25 and is capped at 200.")
     @GetMapping("/page")
     public PageResponse<AssessmentResponse> historyPage(@PathVariable UUID id,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "100") int size) {
+            @RequestParam(defaultValue = "" + ApiPaging.DEFAULT_SIZE) int size) {
         var pageable = ApiPaging.of(page, size);
         return new PageResponse<>(service.getHistoryForEndpoint(id, pageable.getPageNumber(), pageable.getPageSize()), service.historyCount(id),
                 pageable.getPageNumber(), pageable.getPageSize());

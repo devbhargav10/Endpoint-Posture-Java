@@ -1,5 +1,6 @@
 package com.endpointposture.inventory;
 
+import com.endpointposture.api.ApiPaging;
 import com.endpointposture.endpoint.dto.PageResponse;
 import com.endpointposture.inventory.InventoryController.AppRow;
 import com.endpointposture.inventory.InventoryController.PortRow;
@@ -32,7 +33,7 @@ public class InventoryPageController {
             description = "page is zero-based; size 1..200. status: COMPLIANT (required present) or NON_COMPLIANT (blocked found). q matches name, publisher, hostname, MAC.")
     @GetMapping("/applications/page")
     public PageResponse<AppRow> applications(@RequestParam(defaultValue = "0") int page,
-                                             @RequestParam(defaultValue = "25") int size,
+                                             @RequestParam(defaultValue = "" + ApiPaging.DEFAULT_SIZE) int size,
                                              @RequestParam(required = false) String q,
                                              @RequestParam(required = false) String status) {
         return service.applications(page, size, q, status);
@@ -48,7 +49,7 @@ public class InventoryPageController {
             description = "page is zero-based; size 1..200. reach: REACHABLE or BLOCKED. q matches port, process, hostname, MAC.")
     @GetMapping("/ports/page")
     public PageResponse<PortRow> ports(@RequestParam(defaultValue = "0") int page,
-                                       @RequestParam(defaultValue = "25") int size,
+                                       @RequestParam(defaultValue = "" + ApiPaging.DEFAULT_SIZE) int size,
                                        @RequestParam(required = false) String q,
                                        @RequestParam(required = false) String reach) {
         return service.ports(page, size, q, reach);

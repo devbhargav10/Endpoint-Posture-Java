@@ -3,6 +3,7 @@ package com.endpointposture.job;
 import com.endpointposture.endpoint.Endpoint;
 import com.endpointposture.endpoint.EndpointNotFoundException;
 import com.endpointposture.endpoint.EndpointRepository;
+import com.endpointposture.api.ApiPaging;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
@@ -329,18 +330,27 @@ public class JobService {
 
     @Transactional(readOnly = true)
     public PageResponse<PostureJob> pageRecent(int page, int size) {
-        int safePage = Math.max(0, page);
-        int safeSize = Math.max(1, Math.min(size, 200));
-        return new PageResponse<>(jobRepository.findRecent(PageRequest.of(safePage, safeSize)),
-                jobRepository.count(), safePage, safeSize);
+        return pageRecent(page, size, null, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<PostureJob> pageRecent(int page, int size, JobStatus status, JobType jobType, String query) {
+        var pageable = ApiPaging.of(page, size);
+        String normalizedQuery = query == null || query.isBlank() ? null : query.trim();
+        List<PostureJob> items = status == null && jobType == null && normalizedQuery == null
+                ? jobRepository.findRecent(pageable)
+                : jobRepository.findRecentFiltered(status, jobType, normalizedQuery, pageable);
+        long total = status == null && jobType == null && normalizedQuery == null
+                ? jobRepository.count()
+                : jobRepository.countRecentFiltered(status, jobType, normalizedQuery);
+        return new PageResponse<>(items, total, pageable.getPageNumber(), pageable.getPageSize());
     }
 
     @Transactional(readOnly = true)
     public PageResponse<PostureJob> pageForEndpoint(UUID endpointId, int page, int size) {
-        int safePage = Math.max(0, page);
-        int safeSize = Math.max(1, Math.min(size, 200));
-        return new PageResponse<>(jobRepository.findRecentForEndpoint(endpointId, PageRequest.of(safePage, safeSize)),
-                jobRepository.countByEndpoint_Id(endpointId), safePage, safeSize);
+        var pageable = ApiPaging.of(page, size);
+        return new PageResponse<>(jobRepository.findRecentForEndpoint(endpointId, pageable),
+                jobRepository.countByEndpoint_Id(endpointId), pageable.getPageNumber(), pageable.getPageSize());
     }
 
     /**

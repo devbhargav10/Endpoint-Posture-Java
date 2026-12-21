@@ -61,10 +61,10 @@ public class UserController {
     }
 
     @Operation(summary = "Page through users",
-            description = "Zero-based page; size defaults to 100 and is capped at 500. Sorted by username then ID.")
+            description = "Zero-based page; size defaults to 25 and is capped at 200. Sorted by username then ID.")
     @GetMapping("/page")
     public PageResponse<UserView> page(@RequestParam(defaultValue = "0") int page,
-                                       @RequestParam(defaultValue = "100") int size) {
+                                       @RequestParam(defaultValue = "" + ApiPaging.DEFAULT_SIZE) int size) {
         var pageable = ApiPaging.of(page, size);
         return new PageResponse<>(service.list(pageable.getPageNumber(), pageable.getPageSize()).stream()
                 .map(UserView::of).toList(), service.count(), pageable.getPageNumber(), pageable.getPageSize());

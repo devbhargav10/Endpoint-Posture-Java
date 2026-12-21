@@ -1,5 +1,6 @@
 package com.endpointposture.hardware;
 
+import com.endpointposture.api.ApiPaging;
 import com.endpointposture.endpoint.dto.PageResponse;
 import com.endpointposture.hardware.dto.HardwareListItem;
 import com.endpointposture.hardware.dto.HardwareSummary;
@@ -22,7 +23,6 @@ import java.util.*;
 @Service
 public class HardwareQueryService {
 
-    public static final int MAX_SIZE = 200;
     private static final Set<String> BANDS = Set.of("HEALTHY", "WARNING", "DEGRADED", "CRITICAL");
 
     private final JdbcTemplate jdbc;
@@ -33,8 +33,9 @@ public class HardwareQueryService {
 
     @Transactional(readOnly = true)
     public PageResponse<HardwareListItem> page(int page, int size, String q, String band) {
-        int safeSize = Math.max(1, Math.min(size, MAX_SIZE));
-        int safePage = Math.max(0, page);
+        var pageable = ApiPaging.of(page, size);
+        int safeSize = pageable.getPageSize();
+        int safePage = pageable.getPageNumber();
 
         List<String> where = new ArrayList<>();
         List<Object> args = new ArrayList<>();
@@ -64,7 +65,7 @@ public class HardwareQueryService {
 
         List<Object> pageArgs = new ArrayList<>(args);
         pageArgs.add(safeSize);
-        pageArgs.add((long) safePage * safeSize);
+        pageArgs.add(pageable.getOffset());
 
         List<HardwareListItem> items = jdbc.query("""
                 SELECT e.id, e.hostname, e.mac_address,
