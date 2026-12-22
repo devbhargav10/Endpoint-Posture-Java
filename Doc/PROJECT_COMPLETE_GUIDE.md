@@ -31,7 +31,7 @@
 An **agentless endpoint posture and compliance platform** that works alongside **Cisco ISE**.
 
 - Discovers devices by polling ISE for active sessions.
-- Checks Windows devices remotely (PowerShell over CIM, DCOM, WSMan or WinRM) with nothing installed on them.
+- Checks Windows devices remotely (PowerShell over CIM and WinRM HTTPS) with nothing installed on them.
 - Stores every result as permanent, append-only history in PostgreSQL.
 - Shows results in a web dashboard.
 - A person can **share** a device's posture with ISE, **restrict** it, or **clear** a restriction, subject to role.
@@ -105,7 +105,7 @@ A modular monolith: one Spring Boot application, no broker, no Redis. The job qu
 | Metrics | Micrometer + Prometheus registry |
 | Build | Maven; surefire and boot plugin force `-Duser.timezone=UTC` |
 | Tests | JUnit 5, Mockito, Spring Security Test, Testcontainers 1.20.4 (several need Docker); Vitest 4 for the frontend |
-| Collectors | PowerShell 5+, CIM, WinRM/DCOM, DPAPI credential |
+| Collectors | PowerShell 5+, CIM, WinRM HTTPS on TCP 5986, DPAPI credential |
 | Frontend | Next.js 16, React 19, TypeScript, Tailwind 3.4, lucide-react |
 | Containers | `postgres:16`, `adminer:4`, frontend image (Next `output: standalone`) |
 | CI | GitHub Actions (Ubuntu 24.04, JDK 21, Node 22); frontend image pushed to GHCR from `main` |
@@ -392,9 +392,9 @@ For every agent, the outer process timeout must exceed the inner timeouts so the
 
 All four collectors share one contract: remote targets use the stored common credential (re-qualified to `TARGET\user` per device), local-vs-remote is decided by comparing `-ComputerName` to the computer name **and** the machine's IPs, the key comes from `POSTURE_API_KEY`, and one `RESULT_JSON:` line is always printed.
 
-- **`posture_agent.ps1`**: OS, IP/MAC, hardware identity, CPU/memory, top processes, firewall profiles, listening ports (raw `TcpClient` probe, 400 ms), installed applications (local registry; remotely `StdRegProv`, then WinRM fallback; unreadable inventory gives `ERROR`, never a false `NON_COMPLIANT`). Policy lists from `-PolicyVersion` are authoritative. Overall status is the worst check. Remote: DCOM first, WSMan fallback, explicit operation timeout.
+- **`posture_agent.ps1`**: OS, IP/MAC, hardware identity, CPU/memory, top processes, firewall profiles, listening ports (raw `TcpClient` probe, 400 ms), installed applications (local registry; remote inventory over CIM). Policy lists from `-PolicyVersion` are authoritative. Overall status is the worst check. Remote transport requires WinRM HTTPS on TCP 5986 with normal certificate validation; no HTTP or DCOM fallback exists.
 - **`hardware_health_agent.ps1`**: identity, CPU/memory, `Get-PhysicalDisk`, battery design vs full capacity, 7-day hardware events, recommendations. Warranty is reported `UNKNOWN`; the backend fills it from the uploaded CSV.
-- **`diagnostic_agent.ps1`**: runs ON the endpoint through `Invoke-Command` (gateway ping, DNS, internet ping, TCP 443, traceroute). If WinRM cannot be reached it submits `WINRM_UNAVAILABLE`. Workgroup machines reached by IP need the host's WinRM `TrustedHosts` set.
+- **`diagnostic_agent.ps1`**: runs ON the endpoint through HTTPS PowerShell remoting (gateway ping, DNS, internet ping, TCP 443, traceroute). If WinRM HTTPS cannot be reached it submits `WINRM_UNAVAILABLE`. Use an approved DNS name covered by a trusted certificate; IP and `TrustedHosts` shortcuts are unsupported.
 - **`security_indicator_agent.ps1`**: samples established TCP connections on the endpoint several times and submits raw snapshots. Detection happens in the backend.
 - **`Save-PostureCredential.ps1`**: one-time DPAPI credential setup; run it as the account that runs the backend. Warns about IP-scoped usernames.
 
@@ -487,7 +487,8 @@ Other controls: role and enabled flag are read from the database on every reques
 | Battery score empty on test laptop | `BatteryStaticData` returns "Generic failure" (WMI/driver). Null is correct. |
 | Attribute-mode Clear | informational; no UI may imply "unrestricted". |
 | Hardware bands, indicator thresholds | 85/70/50 and the analyzer thresholds are illustrative. |
-| Backend cannot run in a Linux container | PowerShell, CIM/DCOM, DPAPI. See `DECISIONS.md` (D2). |
+| Backend cannot run in a Linux container | PowerShell, Windows CIM/WinRM, DPAPI. See `DECISIONS.md` (D2). |
+| Live WinRM validation | No approved reachable `.test` lab endpoint was used for this change. Windows CI runs offline PowerShell checks and worker tests; live endpoint behavior remains unverified. |
 | Lab secrets | `application-dev.yml` holds lab ISE credentials; confirm it is not tracked. |
 | Login hydration warning | form-filler browser extensions; harmless. |
 

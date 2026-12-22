@@ -93,7 +93,7 @@ Then add inbound rules:
 | lab-db | PostgreSQL | 5432 | lab-backend |
 | lab-db | PostgreSQL | 5432 | lab-frontend (admin access, see Stage 3) |
 | lab-target | RDP | 3389 | My IP |
-| lab-target | All TCP | 0-65535 | lab-backend (lab shortcut so WinRM/DCOM both work) |
+| lab-target | Custom TCP | 5986 | lab-backend |
 
 "My IP" changes when your ISP changes it. If RDP or SSH stops working, update the rule.
 
@@ -333,26 +333,24 @@ Check: Command Center loads, System Health page says DEGRADED because ISE is unr
 
 ## Stage 8: A real device to check (half a day)
 
-1. Launch `ep-target`: Windows Server 2022, `t3.medium`, key pair `ep-key`, security group `lab-target`. Note its **private IP** and decrypted Administrator password.
-2. RDP to it, PowerShell as Administrator:
+1. Launch `ep-target`: Windows Server 2022, `t3.medium`, key pair `ep-key`, security group `lab-target`. Give it a private DNS name covered by a trusted server certificate. Allow inbound TCP 5986 only from the backend security group; do not add broad TCP or DCOM/RPC rules.
+2. RDP to it, PowerShell as Administrator, start WinRM, then configure an HTTPS listener on TCP 5986 using that certificate:
    ```powershell
-   Enable-PSRemoting -Force
+   Set-Service WinRM -StartupType Automatic
+   Start-Service WinRM
+   # Configure a WinRM HTTPS listener whose certificate DNS SAN matches the private DNS name.
    Set-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System -Name LocalAccountTokenFilterPolicy -Value 1 -Type DWord
-   Enable-NetFirewallRule -DisplayGroup "Windows Management Instrumentation (WMI)"
-   Enable-NetFirewallRule -DisplayGroup "Windows Remote Management"
    ```
-3. On the **backend** box (as Administrator), trust the target for WinRM by IP:
-   ```powershell
-   Set-Item WSMan:\localhost\Client\TrustedHosts -Value "<target-private-ip>" -Force
-   ```
+   Remove any HTTP listener and its firewall rule; allow inbound TCP 5986 only from the backend security group.
+3. Do not add the target to `TrustedHosts`; use its trusted certificate DNS name for WinRM HTTPS.
 4. Re-run `Save-PostureCredential.ps1` as `epsvc` with `.\Administrator` and the target password.
 5. As `epsvc` on the backend box, create the endpoint by running one check by hand:
    ```powershell
    $env:POSTURE_API_KEY = [Environment]::GetEnvironmentVariable("POSTURE_API_KEY","Machine")
    cd C:\ep\scripts
-   .\posture_agent.ps1 -ComputerName <target-private-ip>
+   .\posture_agent.ps1 -ComputerName <target-private-dns-name>
    ```
-   Expect `Submitted OK`. (A first DCOM failure followed by a WSMan fallback is normal.)
+   Expect `Submitted OK`. Remote collection requires trusted WinRM HTTPS on TCP 5986; IP targets and `TrustedHosts` shortcuts are unsupported.
 6. In the dashboard open Endpoints. The target appears. On its page click **Check Hardware**, **Run Diagnostics**, **Run Security Scan** and watch the Jobs page.
 
 Note: automatic rechecks only apply to devices flagged connected by ISE, so for this target you trigger checks manually. That is fine.
