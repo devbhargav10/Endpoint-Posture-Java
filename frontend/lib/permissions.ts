@@ -7,6 +7,7 @@ export type Action =
   | "restrict"
   | "editPolicy"
   | "manageUsers"
+  | "manageWorkers"
   | "uploadWarranty"
   | "editSharingRule";
 
@@ -17,6 +18,7 @@ const ALLOWED: Record<Action, Role[]> = {
   restrict: ["ADMIN", "OPERATOR"],
   editPolicy: ["ADMIN"],
   manageUsers: ["ADMIN"],
+  manageWorkers: ["ADMIN"],
   uploadWarranty: ["ADMIN"],
   editSharingRule: ["ADMIN"],
 };

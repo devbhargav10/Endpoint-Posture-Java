@@ -11,8 +11,8 @@
       - TCP listening ports (+ evaluated against an allow/block list)
       - Installed applications (+ evaluated against required/blocked lists)
 
-    Remote connections try CIM/DCOM first and automatically fall back
-    to CIM/WSMan.
+    Remote connections use WinRM HTTPS (TCP 5986) for CIM and PowerShell
+    remoting. HTTP and DCOM are not supported.
 
     Invocation model: JobWorker (Spring Boot) launches this script once
     per posture_job via ProcessBuilder, passing -ComputerName, -JobId,
@@ -182,7 +182,7 @@ param(
     # by actual reachability (see "Open Ports" evaluation below) instead
     # of a static allow/block list. Kept only so existing callers that
     # still pass these flags don't break.
-    [int[]]$AllowedPorts = @(80, 443, 3389, 445, 135, 5985),
+    [int[]]$AllowedPorts = @(80, 443, 3389, 445, 135),
     [int[]]$BlockedPorts = @(21, 23, 3306, 5900),
 
     # Max time to wait on each per-port reachability probe. Keep this
@@ -336,7 +336,7 @@ function Get-PostureCred {
             }
 
             Write-Host `
-                "Using stored common credential ($($Stored.UserName)) for $ComputerName" `
+                "Using stored common credential for the remote target." `
                 -ForegroundColor DarkGray
 
             return $Stored
@@ -349,15 +349,14 @@ function Get-PostureCred {
                 'Key not valid|invalid in the current context|padding is invalid|Cryptographic'
             ) {
                 $script:CredLoadWarning =
-                    "Could not decrypt the stored credential at $CommonCredPath. " +
-                    "This almost always means it was saved under a different " +
+                    "Could not decrypt the stored credential. It may have been saved under a different " +
                     "Windows user account/session. Re-run " +
                     "Save-PostureCredential.ps1 under the same account/session " +
                     "that runs posture_agent.ps1."
             }
             else {
                 $script:CredLoadWarning =
-                    "Could not load stored credential from $CommonCredPath : $ImportErr"
+                    "Could not load stored credential. Verify the DPAPI context and credential file permissions."
             }
 
             Write-Host `
@@ -442,17 +441,15 @@ try {
             $Cred = Get-PostureCred
         }
         catch {
-            Write-Host `
-                "ERROR: $($_.Exception.Message)" `
-                -ForegroundColor Red
+            Write-Host "ERROR: Remote credential initialization failed." -ForegroundColor Red
 
-            if ($OutputOnly) { Write-WorkerOutputEnvelope "POSTURE_CHECK" "FAILED" $null @($_.Exception.Message) @(); exit 1 }
+            if ($OutputOnly) { Write-WorkerOutputEnvelope "POSTURE_CHECK" "FAILED" $null @("Remote credential initialization failed.") @(); exit 1 }
             $FailResult = [ordered]@{
                 jobId     = $JobId
                 computer  = $ComputerName
                 compliant = $null
                 status    = "ERROR"
-                detail    = $_.Exception.Message
+                detail    = "Remote credential initialization failed. Verify the DPAPI context and credential configuration."
                 submitted = $false
             }
 
@@ -464,9 +461,9 @@ try {
             exit 1
         }
 
-        # DCOM first.
+        # The shared HTTPS-only WinRM transport sets the operation timeout.
         #
-        # BUG FIX: neither the DCOM nor the WSMan New-CimSession call below
+        # BUG FIX: the New-CimSession call below
         # used to set an explicit operation timeout. A target whose WinRM
         # listener is up but not actually answering (service hung, firewall
         # now silently dropping rather than rejecting) can then hang for
@@ -475,13 +472,13 @@ try {
         # posture_ui.py's outer subprocess.run() only waits
         # $CIM_SUBPROCESS_TIMEOUT_SECONDS before killing the whole process
         # tree, so whichever timeout lost that race fired first, and if it
-        # was the outer Python one, whatever real WinRM/DCOM error text
+        # was the outer process one, whatever real WinRM error text
         # PowerShell was about to produce never got written out - producing
         # exactly the generic "Timed out waiting for the check to finish."
         # symptom with no underlying cause, even for endpoints that were
         # compliant on a previous run (something changed target-side and it
         # now hangs instead of failing fast). Mirrors the same fix already
-        # applied to application_remediation.py's Invoke-Command sessions.
+        # applied to the shared Invoke-Command transport helper.
         # (Value now comes from the -CimOperationTimeoutSec parameter above,
         # not hardcoded, so JobWorker can tune it via application.yml.)
         #
@@ -490,64 +487,24 @@ try {
         # -CimOperationTimeoutSec comfortably below it so this script can
         # still report a real error before it is killed.
 
+        . "$PSScriptRoot\PostureWinRmTransport.ps1"
         try {
-            $Session = New-CimSession `
+            $Session = New-PostureCimSession `
                 -ComputerName $ComputerName `
                 -Credential $Cred `
-                -OperationTimeoutSec $CimOperationTimeoutSec `
-                -SessionOption (
-                    New-CimSessionOption -Protocol Dcom
-                ) `
-                -ErrorAction Stop
+                -OperationTimeoutSec $CimOperationTimeoutSec
         }
         catch {
-            $DcomError = $_.Exception.Message
+            Write-Host ""
+            Write-Host "ERROR: Could not connect to the remote endpoint over WinRM HTTPS (TCP 5986)." -ForegroundColor Red
 
-            Write-Host `
-                "DCOM connection failed ($DcomError), trying WSMan/Kerberos instead..." `
-                -ForegroundColor Yellow
-
-            try {
-                $Session = New-CimSession `
-                    -ComputerName $ComputerName `
-                    -Credential $Cred `
-                    -OperationTimeoutSec $CimOperationTimeoutSec `
-                    -ErrorAction Stop
-            }
-            catch {
-                Write-Host ""
-                Write-Host `
-                    "ERROR: Could not connect to $ComputerName via DCOM or WSMan." `
-                    -ForegroundColor Red
-
-                Write-Host `
-                    "Most likely causes:" `
-                    -ForegroundColor Red
-
-                Write-Host `
-                    "  1. The account does not have real admin rights on $ComputerName." `
-                    -ForegroundColor Red
-
-                Write-Host `
-                    "  2. Wrong password or account locked out." `
-                    -ForegroundColor Red
-
-                Write-Host `
-                    "  3. WMI firewall rules are blocked on the target." `
-                    -ForegroundColor Red
-
-                Write-Host ""
-                Write-Host `
-                    "WSMan error detail: $($_.Exception.Message)" `
-                    -ForegroundColor DarkGray
-
-                if ($OutputOnly) { Write-WorkerOutputEnvelope "POSTURE_CHECK" "FAILED" $null @($_.Exception.Message) @(); exit 1 }
+            if ($OutputOnly) { Write-WorkerOutputEnvelope "POSTURE_CHECK" "FAILED" $null @("WinRM HTTPS connection failed.") @(); exit 1 }
             $FailResult = [ordered]@{
-                    jobId     = $JobId
-                    computer  = $ComputerName
-                    compliant = $null
-                    status    = "ERROR"
-                    detail    = "Could not connect via DCOM or WSMan: $($_.Exception.Message)"
+                jobId     = $JobId
+                computer  = $ComputerName
+                compliant = $null
+                status    = "ERROR"
+                detail    = "Could not connect over WinRM HTTPS (TCP 5986). Verify certificate trust, endpoint availability, and permissions."
                     submitted = $false
                 }
 
@@ -557,7 +514,6 @@ try {
                 )
 
                 exit 1
-            }
         }
 
         $CimParams = @{
@@ -719,7 +675,7 @@ try {
             # -Property, Win32_Process returns the FULL object (dozens
             # of fields, including things like CommandLine) for EVERY
             # process on the box, which then has to be serialized back
-            # over DCOM/WSMan and sorted before being thrown away. That
+            # over WinRM and sorted before being thrown away. That
             # is the single heaviest thing this agent does remotely, and
             # is almost certainly what pushed some checks over the 90s
             # timeout - trimming it to 4 fields cuts both the network
@@ -910,7 +866,7 @@ try {
                     $AppCollectionError = $_.Exception.Message
 
                     Write-Host `
-                        "WARNING: StdRegProv application collection failed ($AppCollectionError). Falling back to WinRM/Invoke-Command..." `
+                        "WARNING: StdRegProv application collection failed. Falling back to WinRM/Invoke-Command..." `
                         -ForegroundColor Yellow
 
                     # Fallback: PowerShell remoting (WinRM) runs the exact
@@ -920,10 +876,11 @@ try {
                     # separate Remote Registry service that StdRegProv
                     # depends on.
                     try {
-                        $RemoteApps = Invoke-Command `
+                        $RemoteApps = Invoke-PostureWinRmCommand `
                             -ComputerName $ComputerName `
                             -Credential $Cred `
-                            -ErrorAction Stop `
+                            -OpenTimeoutSec 20 `
+                            -OperationTimeoutSec $CimOperationTimeoutSec `
                             -ScriptBlock {
                                 @(
                                     Get-ItemProperty "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue
@@ -951,10 +908,10 @@ try {
                         }
                     }
                     catch {
-                        $AppCollectionError = "$AppCollectionError | WinRM fallback also failed: $($_.Exception.Message)"
+                        $AppCollectionError = "WinRM application fallback failed."
 
                         Write-Host `
-                            "WARNING: WinRM application collection fallback also failed: $($_.Exception.Message)" `
+                            "WARNING: WinRM application collection fallback also failed." `
                             -ForegroundColor Yellow
                     }
                 }
@@ -1162,12 +1119,12 @@ try {
     }
     catch {
         Write-Host `
-            "ERROR querying $ComputerName after connecting: $($_.Exception.Message)" `
+            "ERROR: Endpoint posture query failed after connection. Sensitive exception details were suppressed." `
             -ForegroundColor Red
 
         $OverallStatus = "ERROR"
 
-        if ($OutputOnly) { Write-WorkerOutputEnvelope "POSTURE_CHECK" "FAILED" $null @($_.Exception.Message) @(); exit 1 }
+        if ($OutputOnly) { Write-WorkerOutputEnvelope "POSTURE_CHECK" "FAILED" $null @("Endpoint posture query failed after connection.") @(); exit 1 }
             $FailResult = [ordered]@{
             jobId     = $JobId
             computer  = if ($OS) {
@@ -1178,7 +1135,7 @@ try {
             }
             compliant = $null
             status    = "ERROR"
-            detail    = "Connected, but the posture query itself failed: $($_.Exception.Message)"
+            detail    = "Connected, but the endpoint posture query failed. Sensitive exception details were suppressed."
             submitted = $false
         }
 

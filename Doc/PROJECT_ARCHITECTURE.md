@@ -44,7 +44,7 @@ flowchart LR
     ISE -->|MNT active session poll| API
     API -->|operator action / approved feed| ISE
     API -->|claim and report job over HTTPS| WR
-    WR -->|CIM / WinRM / DCOM| PCs
+    WR -->|CIM / WinRM HTTPS :5986| PCs
     WR -->|reports and result envelope| API
 ```
 
@@ -52,7 +52,7 @@ This diagram shows the **target split deployment**. In the current local/verifie
 
 ## 3. Why put workers between the API and the endpoints?
 
-The collectors are PowerShell scripts. They rely on Windows capabilities such as CIM, WinRM, DCOM, and Windows credential protection. The backend also needs to stay responsive while endpoint checks take seconds or sometimes time out.
+The collectors are PowerShell scripts. Remote Windows CIM and PowerShell remoting use WinRM HTTPS on TCP 5986 with normal certificate validation and DPAPI-protected credentials. HTTP and DCOM fallback are not supported. The backend also needs to stay responsive while endpoint checks take seconds or sometimes time out.
 
 The worker is a small, centrally hosted Windows program that provides a controlled bridge:
 

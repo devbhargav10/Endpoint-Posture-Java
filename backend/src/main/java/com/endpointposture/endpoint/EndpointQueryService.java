@@ -1,5 +1,6 @@
 package com.endpointposture.endpoint;
 
+import com.endpointposture.api.ApiPaging;
 import com.endpointposture.endpoint.dto.EndpointListItem;
 import com.endpointposture.endpoint.dto.PageResponse;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -19,7 +20,6 @@ import java.util.*;
 @Service
 public class EndpointQueryService {
 
-    public static final int MAX_SIZE = 200;
     private static final Set<String> STATUSES = Set.of("COMPLIANT", "NON_COMPLIANT", "ERROR", "UNASSESSED");
     private static final int MAX_NAMES = 100;
 
@@ -31,8 +31,9 @@ public class EndpointQueryService {
 
     @Transactional(readOnly = true)
     public PageResponse<EndpointListItem> page(int page, int size, String q, Boolean connected, String status) {
-        int safeSize = Math.max(1, Math.min(size, MAX_SIZE));
-        int safePage = Math.max(0, page);
+        var pageable = ApiPaging.of(page, size);
+        int safeSize = pageable.getPageSize();
+        int safePage = pageable.getPageNumber();
 
         List<String> where = new ArrayList<>();
         List<Object> args = new ArrayList<>();
@@ -64,7 +65,7 @@ public class EndpointQueryService {
 
         List<Object> pageArgs = new ArrayList<>(args);
         pageArgs.add(safeSize);
-        pageArgs.add((long) safePage * safeSize);
+        pageArgs.add(pageable.getOffset());
         List<EndpointListItem> items = jdbc.query("""
                 SELECT id, mac_address, ip_address, hostname, os_name, os_version, connected,
                        last_seen_at, latest_status, latest_assessed_at

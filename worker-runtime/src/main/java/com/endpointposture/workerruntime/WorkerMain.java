@@ -78,6 +78,11 @@ public final class WorkerMain {
             err.println("Configuration error: " + e.getMessage());
             return 2;
         }
+        if (execution.enabled() && (!java.nio.file.Files.isRegularFile(execution.endpointCredentialFile())
+                || java.nio.file.Files.isSymbolicLink(execution.endpointCredentialFile()))) {
+            err.println("Configuration error: protected endpoint credential file is missing or invalid.");
+            return 2;
+        }
 
         CredentialStore store = new CredentialStore(config.stateFile(), protector);
         WorkerBootstrap.Result boot;

@@ -5,6 +5,7 @@ import com.endpointposture.job.JobWorkerPool;
 import com.endpointposture.job.PostureJob;
 import com.endpointposture.job.PostureJobRepository;
 import com.endpointposture.session.IseLinkHealth;
+import com.endpointposture.worker.WorkerRegistryService;
 import com.endpointposture.system.SystemHealthDtos.Database;
 import com.endpointposture.system.SystemHealthDtos.Ise;
 import com.endpointposture.system.SystemHealthDtos.Queue;
@@ -37,13 +38,16 @@ public class SystemHealthService {
     private final PostureJobRepository jobs;
     private final IseLinkHealth iseHealth;
     private final ObjectProvider<JobWorkerPool> workerPool;
+    private final WorkerRegistryService workerRegistry;
 
     public SystemHealthService(JdbcTemplate jdbc, PostureJobRepository jobs,
-                               IseLinkHealth iseHealth, ObjectProvider<JobWorkerPool> workerPool) {
+                               IseLinkHealth iseHealth, ObjectProvider<JobWorkerPool> workerPool,
+                               WorkerRegistryService workerRegistry) {
         this.jdbc = jdbc;
         this.jobs = jobs;
         this.iseHealth = iseHealth;
         this.workerPool = workerPool;
+        this.workerRegistry = workerRegistry;
     }
 
     /** @return a fresh snapshot; never throws (a broken database is reported, not propagated) */
@@ -54,15 +58,19 @@ public class SystemHealthService {
         IseLinkHealth.Status iseStatus = iseHealth.status();
         Ise ise = new Ise(iseStatus.reachable(), iseStatus.lastSuccessAt(), iseStatus.lastError());
 
-        JobWorkerPool pool = workerPool.getIfAvailable();
-        Workers workers = new Workers(pool != null, pool != null ? pool.getThreads() : 0,
-                pool != null ? "LOCAL" : "REMOTE_PENDING");
-
         // Without a database there is no queue to inspect.
         Queue queue = db.reachable() ? readQueue(now) : new Queue(0, 0, 0, 0, null, 0);
+        WorkerRegistryService.WorkerCounts remote = db.reachable()
+                ? workerRegistry.counts() : new WorkerRegistryService.WorkerCounts(0, 0);
+        JobWorkerPool pool = workerPool.getIfAvailable();
+        String mode = pool != null ? "LOCAL"
+                : remote.active() > 0 ? "REMOTE"
+                : remote.stale() > 0 ? "REMOTE_STALE" : "REMOTE_PENDING";
+        Workers workers = new Workers(pool != null, pool != null ? pool.getThreads() : 0,
+                mode, remote.active(), remote.stale());
 
         List<String> warnings = warnings(db.reachable(), ise.reachable(),
-                queue.oldestQueuedAgeSeconds(), workers.enabled(), queue.queued());
+                queue.oldestQueuedAgeSeconds(), workers.enabled(), workers.remoteActive(), queue.queued());
         return new SystemHealth(overallStatus(db.reachable(), warnings), now, db, ise, queue, workers, warnings);
     }
 
@@ -97,14 +105,15 @@ public class SystemHealthService {
 
     static List<String> warnings(boolean dbReachable, boolean iseReachable,
                                  Long oldestQueuedAgeSeconds, boolean workersEnabled,
+                                 long remoteWorkersActive,
                                  long queuedJobs) {
         List<String> out = new ArrayList<>();
         if (!dbReachable) out.add("Database is unreachable.");
         if (!iseReachable) out.add("Cisco ISE is unreachable; session state is frozen at its last known values.");
         // A disabled local pool is intentional on Linux, so it is only a problem once work is
         // waiting that nothing can run. Never report UP while queued jobs cannot execute.
-        if (!workersEnabled && queuedJobs > 0) {
-            out.add("No job worker is available (local pool disabled, remote workers not connected); "
+        if (!workersEnabled && remoteWorkersActive == 0 && queuedJobs > 0) {
+            out.add("No job worker is available (local pool disabled, no remote worker has a recent heartbeat); "
                     + queuedJobs + " queued job(s) will not run.");
         }
         if (oldestQueuedAgeSeconds != null && oldestQueuedAgeSeconds > STUCK_QUEUE_AFTER.getSeconds()) {

@@ -17,12 +17,10 @@
         $env:POSTURE_API_KEY = "<value of app.posture.api-key>"
         .\diagnostic_agent.ps1
 
-    REMOTE REQUIREMENTS: WinRM enabled on the target (Enable-PSRemoting) and
-    reachable from this machine. Connecting by IP address to a machine that is
-    not in your domain also needs it listed in this machine's WinRM
-    TrustedHosts, for example:
-        Set-Item WSMan:\localhost\Client\TrustedHosts -Value "10.66.1.*" -Force
-    When that is missing, the report says so in its detail text.
+    REMOTE REQUIREMENTS: WinRM HTTPS enabled on TCP 5986 and reachable from
+    this machine. Use a DNS name matching a trusted server certificate.
+    IP targets, HTTP WinRM, TrustedHosts shortcuts, and DCOM fallback are
+    unsupported. Certificate validation is not bypassed.
 
     -Mac is passed by JobWorker so a WINRM_UNAVAILABLE report can still be
     attached to the right device. A local run derives it automatically.
@@ -101,15 +99,15 @@ function Get-DiagnosticCred {
                 $Stored = New-Object System.Management.Automation.PSCredential($QualifiedStoredUser, $Stored.Password)
             }
 
-            Write-Host "Using stored common credential ($($Stored.UserName)) for $ComputerName" -ForegroundColor DarkGray
+            Write-Host "Using stored common credential for the remote target." -ForegroundColor DarkGray
             return $Stored
         }
         catch {
             $ImportErr = $_.Exception.Message
             if ($ImportErr -match 'Key not valid|invalid in the current context|padding is invalid|Cryptographic') {
-                throw "Could not decrypt the stored credential at $CommonCredPath. This almost always means it was saved under a different Windows user account/session. Re-run Save-PostureCredential.ps1 under the same account/session that runs this script."
+                throw "Could not decrypt the stored credential. It may have been saved under a different Windows user account/session. Re-run Save-PostureCredential.ps1 under the same account/session that runs this script."
             }
-            throw "Could not load stored credential from $CommonCredPath : $ImportErr"
+            throw "Could not load stored credential. Verify the DPAPI context and credential file permissions."
         }
     }
 
@@ -276,22 +274,19 @@ if ($IsRemote) {
         Submit-FailureAndExit $_.Exception.Message
     }
 
+    . "$PSScriptRoot\PostureWinRmTransport.ps1"
     try {
-        $SessionOpt = New-PSSessionOption `
-            -OpenTimeout ($WinRmOpenTimeoutSec * 1000) `
-            -OperationTimeout ($WinRmOperationTimeoutSec * 1000)
-
-        $Result = Invoke-Command `
+        $Result = Invoke-PostureWinRmCommand `
             -ComputerName $ComputerName `
             -Credential $Cred `
-            -SessionOption $SessionOpt `
             -ScriptBlock $ProbeBlock `
-            -ArgumentList $DnsTestName, $InternetTarget `
-            -ErrorAction Stop
+            -ArgumentList @($DnsTestName, $InternetTarget) `
+            -OpenTimeoutSec $WinRmOpenTimeoutSec `
+            -OperationTimeoutSec $WinRmOperationTimeoutSec
     }
     catch {
         $Status = "WINRM_UNAVAILABLE"
-        $Detail = "Could not run probes on $ComputerName over WinRM: $($_.Exception.Message)"
+        $Detail = "Could not run probes over WinRM HTTPS. Verify listener availability, certificate trust, and credentials."
         Write-Host "WARNING: $Detail" -ForegroundColor Yellow
     }
 }

@@ -106,7 +106,17 @@ Confirm `SERVICE_START_NAME` is the dedicated local worker account. The backend 
 
 The start script validates the service identity and protected-state record, starts through SCM, and checks that SCM reports Running with a live process. That proves process status only. The current worker runtime exposes no local readiness probe or successful-heartbeat log marker. Verify a recent `lastSeenAt` for the named worker in the ADMIN-only backend endpoint `GET /api/v1/admin/workers`, and review sanitized service logs. Do not treat a live PID alone as a healthy worker.
 
-PowerShell execution remains disabled by default. Do not enable it until the target identity, collector permissions, script contracts, endpoint credential model, and disposable acceptance job are reviewed. In particular, the legacy scripts use `posture_common_cred.xml` for remote CIM/WinRM credentials. This bundle deliberately does not include that file or any endpoint credential, and the worker JobSpec does not provide a protected credential channel for it. Remote endpoint collection is therefore **not ready to enable** until a separate approved secret-provisioning design is in place. Do not put endpoint credentials in job arguments or service XML.
+PowerShell execution remains disabled by default. The bundle includes `Initialize-EndpointPostureCredential.ps1` for the controlled demo credential setup. After applying and verifying the worker ACLs, open an interactive PowerShell profile as the exact `COMPUTERNAME\svc-posture-worker` identity and provision a dedicated least-privilege credential:
+
+```powershell
+runas /profile /user:"$env:COMPUTERNAME\svc-posture-worker" powershell.exe
+Set-Location "$env:ProgramFiles\EndpointPostureWorker"
+.\Initialize-EndpointPostureCredential.ps1
+```
+
+The script prompts securely, requires that exact service identity, stores the credential with Windows DPAPI `CurrentUser` protection, and sets a protected file DACL granting only that identity and LocalSystem. The service configuration contains only the credential file path. The worker supplies the path to the allowlisted collector at runtime; the backend job payload cannot choose the file or contain credentials. Do not use this single worker-scoped credential for endpoints outside the approved demo group. Provisioning is create-only; a coordinated rotation and revocation procedure is not implemented. Do not overwrite or remove a live credential file to simulate rotation. Never put endpoint passwords in job payloads, command-line arguments, environment variables, plaintext files, or logs.
+
+This mechanism is implemented and component-checked, but it is not yet endpoint-accepted. Keep `EP_POWERSHELL_EXECUTION_ENABLED=false` until credential read restrictions, DPAPI service restart continuity, rotation/revocation, and collection over a real authorized endpoint have passed. WinRM remains HTTPS-only on TCP 5986 with certificate validation; no certificate bypass is supported.
 
 ## Stop, removal, revocation, and retention
 
@@ -136,7 +146,7 @@ Component tests for SQLite, dispatch, exact-byte retries, and DPAPI do not estab
 - Confirm the actual SCM identity, effective service-logon right, ACLs, and the service user profile.
 - Prove DPAPI `CurrentUser` decryption after a genuine SCM stop/start under that identity.
 - Persist a pending result, stop/restart the JVM through SCM, and confirm exact stored request bytes/hash and recovery.
-- Verify the worker heartbeat in the backend; then perform a test-only result delivery with a separately approved endpoint credential approach before enabling collection.
+- Verify the worker heartbeat in the backend; verify DPAPI-protected endpoint credential access and service restart recovery; then perform test-only collection and result delivery against an authorized disposable endpoint before enabling collection.
 - Drop a response after the disposable backend commits a result, allow the identical retry, and verify one effective backend receipt and delivered outbox state.
 - Exercise invalid credentials and stale/mismatched acknowledgements; confirm unresolved data remains retained.
 

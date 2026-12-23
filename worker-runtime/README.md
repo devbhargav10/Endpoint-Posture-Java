@@ -43,7 +43,7 @@ For this deployment, do not use the legacy `Configure-WorkerDataDirectory.ps1`; 
 
 ## Collector credential limitation
 
-The allowlisted legacy PowerShell scripts use `posture_common_cred.xml` for remote CIM/WinRM authentication. The deployment bundle does not contain that file or endpoint credentials, and current worker job specifications do not supply a protected credential channel. PowerShell execution must remain disabled until a separate least-privilege endpoint credential provisioning design is reviewed and tested. Do not put credentials in job arguments, environment configuration, or service XML.
+The allowlisted PowerShell scripts use a separately provisioned `PSCredential` file for remote CIM/WinRM authentication. `Initialize-EndpointPostureCredential.ps1` prompts under the dedicated worker service identity and writes `posture_common_cred.xml` with Windows DPAPI `CurrentUser` protection and a protected DACL for that identity plus LocalSystem. The service receives only the file path. Job specs never carry a credential or a credential path; the worker adds the configured path at execution time. Endpoint passwords are not passed in job payloads, command-line arguments, environment variables, or plaintext configuration. This is one worker-scoped credential for the demo, so use a least-privilege account limited to authorized demo endpoints. PowerShell execution remains disabled until credential access, restart, rotation/revocation, and authorized endpoint acceptance are verified.
 
 ## Durable result delivery and recovery
 

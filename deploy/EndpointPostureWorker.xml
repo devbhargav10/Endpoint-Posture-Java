@@ -19,6 +19,7 @@
   <env name="EP_BACKEND_URL" value="__EP_BACKEND_URL__" />
   <env name="EP_WORKER_STATE_FILE" value="__EP_WORKER_STATE_FILE__" />
   <env name="EP_WORKER_DATA_DIRECTORY" value="__EP_WORKER_DATA_DIRECTORY__" />
+  <env name="EP_ENDPOINT_CREDENTIAL_FILE" value="__EP_ENDPOINT_CREDENTIAL_FILE__" />
   <env name="EP_POWERSHELL_EXECUTION_ENABLED" value="false" />
   <env name="EP_POWERSHELL_EXE" value="%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" />
   <env name="EP_SCRIPTS_DIRECTORY" value="%BASE%\scripts" />

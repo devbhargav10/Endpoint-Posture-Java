@@ -27,6 +27,7 @@ public class WorkerRegistryService {
     public enum WorkerState{ACTIVE,STALE,REVOKED}
     public record WorkerView(UUID id,String name,String shard,boolean enabled,Instant createdAt,Instant lastSeenAt,Instant revokedAt,String createdBy,WorkerState status){}
     public record Heartbeat(WorkerState status,Instant lastSeenAt,long heartbeatIntervalSeconds,long staleAfterSeconds){}
+    public record WorkerCounts(long active, long stale) {}
     public static class EnrollmentRejectedException extends RuntimeException{
         public EnrollmentRejectedException(){super("Invalid, expired or already used enrollment token");}
     }
@@ -63,6 +64,21 @@ public class WorkerRegistryService {
           (rs,i)->rs.getTimestamp(1),workerId);
         if(rows.isEmpty())return java.util.Optional.empty();
         return java.util.Optional.of(new Heartbeat(WorkerState.ACTIVE,rows.get(0).toInstant(),heartbeatInterval.toSeconds(),staleAfter.toSeconds()));
+    }
+
+    /** Current enabled workers split by the same staleness threshold used by the ADMIN inventory. */
+    @Transactional(readOnly=true)
+    public WorkerCounts counts(){
+        return jdbc.queryForObject("""
+                SELECT count(*) FILTER (
+                           WHERE enabled AND last_seen_at >= now() - (? * interval '1 second')) AS active,
+                       count(*) FILTER (
+                           WHERE enabled AND (last_seen_at IS NULL
+                               OR last_seen_at < now() - (? * interval '1 second'))) AS stale
+                  FROM worker_registry
+                """,
+                (rs, rowNum) -> new WorkerCounts(rs.getLong("active"), rs.getLong("stale")),
+                staleAfter.toSeconds(), staleAfter.toSeconds());
     }
 
     @Transactional

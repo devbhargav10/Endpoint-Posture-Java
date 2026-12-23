@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ShieldAlert,
@@ -12,10 +12,11 @@ import {
   User,
 } from "lucide-react";
 
-import { api, EndpointBrief, IseActionState, IseStatus } from "@/lib/api";
+import { api, EndpointBrief, IseActionState, IseStatus, PageResponse } from "@/lib/api";
 
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Column, DataTable } from "@/components/ui/DataTable";
+import { PaginationBar } from "@/components/ui/PaginationBar";
 
 import { usePolling } from "@/lib/usePolling";
 
@@ -176,7 +177,8 @@ const columns: Column<EnforcementRow>[] = [
 ];
 
 export default function IseActionsPage() {
-  const [states, setStates] = useState<IseActionState[] | null>(null);
+  const [statesPage, setStatesPage] = useState<PageResponse<IseActionState> | null>(null);
+  const [page, setPage] = useState(0);
 
   const [briefs, setBriefs] = useState<Record<string, EndpointBrief>>({});
 
@@ -185,15 +187,21 @@ export default function IseActionsPage() {
   const [search, setSearch] = useState("");
 
   const [loading, setLoading] = useState(true);
+  const requestId = useRef(0);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = async () => {
+    const requestedPage = page;
+    const currentRequest = ++requestId.current;
     try {
-      const [st, stIse] = await Promise.all([
-        api.iseActionsState(),
+      const [result, stIse] = await Promise.all([
+        api.iseActionsStatePage(requestedPage),
         api.iseStatus().catch(() => null),
       ]);
 
-      setStates(st);
+      if (currentRequest !== requestId.current) return;
+      setLoadError(null);
+      setStatesPage(result);
       setIseStatus(stIse);
 
       /*
@@ -204,38 +212,39 @@ export default function IseActionsPage() {
        * endpointId is string.
        */
       const ids: string[] = [
-        ...new Set(st.map((s: IseActionState) => s.endpointId)),
+        ...new Set(result.items.map((s: IseActionState) => s.endpointId)),
       ];
 
       const b = await api
         .endpointBriefs(ids)
         .catch((): Record<string, EndpointBrief> => ({}));
 
-      setBriefs(b);
+      if (currentRequest === requestId.current) setBriefs(b);
     } catch {
       /*
        * Keep the last good data.
        * The table shows its empty state
        * if nothing has loaded yet.
        */
-      setStates((prev) => prev ?? []);
+      if (currentRequest === requestId.current) setLoadError("Unable to load ISE action states.");
+      // Retain the last successfully loaded page on refresh errors.
     } finally {
-      setLoading(false);
+      if (currentRequest === requestId.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     load();
-  }, []);
+  }, [page]);
 
   usePolling(load, 15000);
 
   const enforcementMode = iseStatus?.enforcementMode ?? "ATTRIBUTE";
 
   const rows: EnforcementRow[] = useMemo(() => {
-    if (!states) return [];
+    if (!statesPage) return [];
 
-    return states.map((s: IseActionState) => {
+    return statesPage.items.map((s: IseActionState) => {
       const ep = briefs[s.endpointId];
 
       return {
@@ -260,7 +269,7 @@ export default function IseActionsPage() {
         occurredAt: s.occurredAt,
       };
     });
-  }, [states, briefs, enforcementMode]);
+  }, [statesPage, briefs, enforcementMode]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -298,12 +307,12 @@ export default function IseActionsPage() {
     });
 
     return {
-      total: rows.length,
+      total: statesPage?.total ?? 0,
       restricted,
       clearRequested,
       failed,
     };
-  }, [rows]);
+  }, [rows, statesPage]);
 
   return (
     <div className="space-y-6">
@@ -395,6 +404,8 @@ export default function IseActionsPage() {
 
       {/* Table Panel */}
 
+      {loadError && <div role="alert" className="rounded-lg border border-bad/30 bg-bad/10 p-3 text-xs text-bad">{loadError} <button className="ml-2 underline" onClick={() => { setLoading(true); load(); }}>Retry</button></div>}
+
       <div className="panel overflow-hidden">
         <div className="border-b border-border/60 p-4">
           <div className="relative max-w-sm">
@@ -414,7 +425,7 @@ export default function IseActionsPage() {
         </div>
 
         <DataTable
-          rows={states === null ? null : filtered}
+          rows={statesPage === null ? null : filtered}
           columns={columns}
           rowKey={(r) => r.endpointId}
           csvFilename="ise_actions_state"
@@ -424,8 +435,9 @@ export default function IseActionsPage() {
               : "No restriction or clear actions recorded across the fleet yet."
           }
           loadingMessage="Loading ISE action states…"
-          defaultPageSize={20}
+          showPagination={false}
         />
+        {statesPage && <PaginationBar page={statesPage.page + 1} pageCount={Math.max(1, Math.ceil(statesPage.total / statesPage.size))} pageSize={statesPage.size} total={statesPage.total} from={statesPage.total === 0 ? 0 : statesPage.page * statesPage.size + 1} to={statesPage.page * statesPage.size + statesPage.items.length} setPage={(value) => setPage(Math.max(0, value - 1))} setPageSize={() => setPage(0)} pageSizeOptions={[25]} />}
       </div>
     </div>
   );

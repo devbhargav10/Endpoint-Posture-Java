@@ -78,7 +78,7 @@ Supply at runtime through environment variables or a secret store (Windows machi
 </service>
 ```
 
-- Firewall: outbound to endpoint VLANs (WinRM 5985, DCOM/RPC) and ISE (443). For workgroup targets reached by IP, add them to the host's WinRM `TrustedHosts`.
+- Firewall: allow outbound to approved endpoint VLANs on WinRM HTTPS TCP 5986 and ISE on TCP 443. Do not enable HTTP 5985 or DCOM/RPC fallback. Use certificate DNS names matching trusted server certificates; do not use `TrustedHosts` as a substitute for certificate validation.
 
 ---
 

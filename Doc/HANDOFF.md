@@ -62,7 +62,7 @@ Manual agent run:
 $env:POSTURE_API_KEY = "<value of app.posture.api-key>"
 cd scripts ; .\posture_agent.ps1 ; .\hardware_health_agent.ps1
 ```
-The diagnostic and security agents also need `-Mac` when targeting a remote host, and a workgroup target reached by IP needs the host's WinRM `TrustedHosts` entry.
+The diagnostic and security agents also need `-Mac` when targeting a remote host. All four remote collectors require WinRM HTTPS on TCP 5986 and a trusted certificate whose DNS name matches the target; IP targets, HTTP 5985, `TrustedHosts` shortcuts, and DCOM fallback are unsupported.
 
 **Gotchas.** PowerShell variables do not persist across windows; an unexplained `403` or a double slash in a URL is almost always a stale variable, so log in again. After large frontend changes delete `frontend/.next`. Clear the `theme` cookie to reset the theme. Swagger is admin-only unless `app.docs.public=true`. The login rate limit is 10 per minute per IP; behind the Next.js proxy all users share one IP unless `app.security.trust-forwarded-for=true` (see the production checklist).
 
@@ -121,7 +121,7 @@ If you see `415`, `PKIX`, or ISE calls doing nothing, check `application.yml`, `
 - `/endpoints`, `/posture/latest`, `/hardware-health/latest`, `/applications` and `/ports` return `400` above `app.api.fleet-list-max-endpoints` (default 2000). Intended; use the paged endpoints. Server-side paged inventory is S13 (`/applications/page`, `/ports/page`).
 - Hardware bands (85/70/50) and indicator thresholds are illustrative.
 - `WINRM_UNAVAILABLE` is a non-failing result, not an error. `FAILED` is reserved for the worker; agents may not submit it.
-- The backend cannot run in a Linux container (PowerShell, CIM/DCOM, DPAPI). Deployment model: `DECISIONS.md` D2.
+- The local backend cannot run in a Linux container (PowerShell, Windows CIM/WinRM, DPAPI). Remote collection uses HTTPS-only WinRM on TCP 5986. Deployment model: `DECISIONS.md` D2.
 
 ---
 

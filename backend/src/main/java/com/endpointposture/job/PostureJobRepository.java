@@ -275,6 +275,34 @@ public interface PostureJobRepository extends JpaRepository<PostureJob, UUID> {
         @Query("SELECT j FROM PostureJob j JOIN FETCH j.endpoint ORDER BY j.createdAt DESC, j.id DESC")
         List<PostureJob> findRecent(Pageable pageable);
 
+        @Query("""
+                        SELECT j FROM PostureJob j JOIN FETCH j.endpoint e
+                         WHERE (:status IS NULL OR j.status = :status)
+                           AND (:jobType IS NULL OR j.jobType = :jobType)
+                           AND (:query IS NULL
+                                OR LOWER(e.macAddress) LIKE LOWER(CONCAT('%', :query, '%'))
+                                OR LOWER(STR(j.jobType)) LIKE LOWER(CONCAT('%', :query, '%'))
+                                OR LOWER(COALESCE(j.errorMessage, '')) LIKE LOWER(CONCAT('%', :query, '%')))
+                         ORDER BY j.createdAt DESC, j.id DESC
+                        """)
+        List<PostureJob> findRecentFiltered(@Param("status") JobStatus status,
+                        @Param("jobType") JobType jobType,
+                        @Param("query") String query,
+                        Pageable pageable);
+
+        @Query("""
+                        SELECT COUNT(j) FROM PostureJob j JOIN j.endpoint e
+                         WHERE (:status IS NULL OR j.status = :status)
+                           AND (:jobType IS NULL OR j.jobType = :jobType)
+                           AND (:query IS NULL
+                                OR LOWER(e.macAddress) LIKE LOWER(CONCAT('%', :query, '%'))
+                                OR LOWER(STR(j.jobType)) LIKE LOWER(CONCAT('%', :query, '%'))
+                                OR LOWER(COALESCE(j.errorMessage, '')) LIKE LOWER(CONCAT('%', :query, '%')))
+                        """)
+        long countRecentFiltered(@Param("status") JobStatus status,
+                        @Param("jobType") JobType jobType,
+                        @Param("query") String query);
+
         /**
          * @param endpointId the endpoint whose jobs to list
          * @param pageable   page request, normally {@code PageRequest.of(0, limit)}
