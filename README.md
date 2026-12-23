@@ -25,9 +25,9 @@ The Linux backend profile does not launch `powershell.exe` or run the local work
 | Database | PostgreSQL 16 | Flyway applies 29 ordered migrations through V32 (V5–V7 are intentionally absent). |
 | Frontend | Next.js 16, React 19, TypeScript, Tailwind, Vitest | Dashboard, login, role-aware navigation and API client. Run lint, typecheck, tests and build as documented below. |
 | Worker | Windows Java 21 runtime | Separately packaged; service installation and real Windows SCM/DPAPI acceptance remain environment-specific. |
-| Infrastructure | Terraform, AWS provider 6.62 | VPC/subnet/security-group and private RDS foundation only. It does not create compute, ALB/TLS ingress, runner fleet, IAM workload roles, VPN/site routes, or monitoring. |
+| Infrastructure | Standalone Terraform repository, AWS provider 6.62 | Models the VPC, private RDS, ECS services, ECR, ALB listeners, IAM/OIDC, KMS, logs/alarms, and VPC endpoints. Live AWS deployment and site connectivity still require environment-specific review and acceptance. |
 
-Deployment: the application is deployed on AWS, configured manually through the AWS Console. Terraform currently covers only the network and database foundation; automating the rest is planned.
+Infrastructure source is maintained in [Endpoint-Posture-Terraform](https://github.com/devbhargav10/Endpoint-Posture-Terraform). The Java repository contains application builds and deployment workflows; the Terraform repository owns infrastructure validation and changes.
 
 ## Run locally with Docker Compose
 
@@ -82,21 +82,15 @@ npm run build
 # Windows worker runtime
 cd ..\worker-runtime
 mvn -B clean verify "-Duser.timezone=UTC"
-
-# Terraform (Terraform 1.10+; validation only, no apply)
-cd ..
-terraform fmt -check -recursive terraform
-terraform -chdir=terraform init -backend=false
-terraform -chdir=terraform validate
 ```
 
-GitHub Actions runs backend, Windows worker, frontend and Terraform checks. CI builds both Docker images; it does not publish them to a registry. No AWS resources are deployed by these checks.
+GitHub Actions in this repository runs backend, Windows worker, frontend and application deployment checks. Terraform format and validation run in the standalone [Endpoint-Posture-Terraform](https://github.com/devbhargav10/Endpoint-Posture-Terraform) repository. Static validation does not deploy or verify AWS resources.
 
 ## Infrastructure and production acceptance
 
-Terraform examples are placeholders, not deployment-approved account, CIDR, sizing or region values. The foundation creates a two-AZ VPC and private encrypted PostgreSQL RDS. It deliberately does not deploy compute or the network paths required for ISE and endpoint sites. Egress remains broad until destinations and VPC endpoints are decided. Terraform state requires a separately bootstrapped encrypted, access-restricted S3 backend. The API database user, application secrets, IAM roles, TLS edge and operations monitoring still need approved designs.
+Terraform examples are placeholders, not deployment-approved account, CIDR, sizing or region values. The standalone repository models the network, encrypted PostgreSQL, application services, image registries, ingress, IAM/OIDC, secrets/KMS, logs and alarms. Check its README and plan in the approved environment to understand required inputs and any deployment gates. Terraform state requires separately approved access and backend safeguards. This repository does not assert live AWS acceptance, site/ISE connectivity, or operational readiness.
 
-Before production, validate the deployed ISE certificate chain and hostname, perform Windows SCM/DPAPI restart and worker result-retry acceptance, confirm ingress limits and observability, and define backup/restore and secret rotation. See `Doc/BACKEND_RELEASE_READINESS.md`, `deploy/WORKER-DEPLOYMENT.md`, `terraform/README.md`, `Doc/PRODUCTION_CHECKLIST.md`, and `Doc/PROJECT_ARCHITECTURE.md`.
+Before production, validate the deployed ISE certificate chain and hostname, perform Windows SCM/DPAPI restart and worker result-retry acceptance, confirm ingress limits and observability, and define backup/restore and secret rotation. See `Doc/BACKEND_RELEASE_READINESS.md`, `deploy/WORKER-DEPLOYMENT.md`, the standalone Terraform repository, `Doc/PRODUCTION_CHECKLIST.md`, and `Doc/PROJECT_ARCHITECTURE.md`.
 
 ## Documentation
 
@@ -106,5 +100,5 @@ Before production, validate the deployed ISE certificate chain and hostname, per
 - `Doc/PROJECT_ARCHITECTURE.md` — system and trust boundaries.
 - `Doc/BACKEND_RELEASE_READINESS.md` — test evidence, limitations and acceptance gates.
 - `deploy/WORKER-DEPLOYMENT.md` — Windows service staging, identity, ACL, DPAPI and acceptance.
-- `terraform/README.md` — infrastructure scope, local validation and deployment prerequisites.
+- [Endpoint-Posture-Terraform](https://github.com/devbhargav10/Endpoint-Posture-Terraform) — infrastructure source, validation and deployment prerequisites.
 For the protected, manual ECS application deployment workflow and required GitHub environment variables, see [deploy/AWS-ECS-DEPLOYMENT.md](deploy/AWS-ECS-DEPLOYMENT.md).

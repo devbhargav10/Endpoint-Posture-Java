@@ -1,5 +1,0 @@
-bucket       = "REPLACE-WITH-BOOTSTRAPPED-TERRAFORM-STATE-BUCKET"
-key          = "endpoint-posture/dev/terraform.tfstate"
-region       = "ap-south-1"
-encrypt      = true
-use_lockfile = true

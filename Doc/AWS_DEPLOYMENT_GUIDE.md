@@ -1,5 +1,7 @@
 # Deploying the VE Compliance Engine on AWS: Beginner Guide
 
+> **Guide status:** This is a historical, manual demo walkthrough. Current infrastructure source and validation live in the [standalone Terraform repository](https://github.com/devbhargav10/Endpoint-Posture-Terraform). This guide is not evidence of the current Terraform topology or a live accepted deployment.
+
 Goal: a working, demo-able deployment you can describe on a resume, built with roughly $200 of credits.
 
 Console labels change now and then. If a button name differs, search the AWS docs for the service name, the idea stays the same.
@@ -383,7 +385,7 @@ Run the seed script after the first start (Flyway has created the tables), then 
 - **Secrets in SSM:** put the six secrets in Parameter Store (SecureString) and read them with the instance role instead of typing them. (Needs `ssm:GetParameter` on a policy added to `ep-server-role`.)
 - **HTTPS:** get a free DuckDNS name pointing at the frontend Elastic IP, open 80 and 443 on `lab-frontend`, and run Caddy in Docker in front of port 3000. Close 3000. Then you may leave it up for demos.
 - **Deploy automation:** GitHub Actions builds the jar, uploads it to S3, then Systems Manager Run Command stops the service, downloads the jar and restarts it.
-- **Terraform (stretch goal):** recreate the VPC rules, RDS and EC2s as code. This is a strong resume line.
+- **Terraform infrastructure:** the VPC, database, ECS application, ingress, IAM/OIDC, KMS and monitoring configuration is maintained in the [standalone Terraform repository](https://github.com/devbhargav10/Endpoint-Posture-Terraform). Review its current inputs and deployment guide before using it; validation does not mean AWS resources are deployed or accepted.
 - **Backups:** RDS automated backup is already on (1 day). Take a manual snapshot before you tear things down if you want to keep the data.
 
 ---

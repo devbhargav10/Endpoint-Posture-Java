@@ -258,19 +258,19 @@ flowchart LR
 
 ## 9. AWS / Terraform architecture
 
-The Terraform code is an **infrastructure foundation** for the production target in `Doc/DECISIONS.md`; it is not a complete application deployment. The actual Terraform modules currently create network boundaries and PostgreSQL RDS. They do not create the backend compute, worker EC2 fleet, public load balancer, TLS certificate, VPN/site routing, or application secret injection.
+Infrastructure source is maintained in the separate [Endpoint-Posture-Terraform](https://github.com/devbhargav10/Endpoint-Posture-Terraform) repository. Its current main tree models network and database foundations plus ECS/ECR application deployment, ALB listeners, IAM/OIDC, KMS, logs/alarms and VPC endpoints. These resources are configuration, not evidence of a live AWS deployment or accepted endpoint/ISE connectivity.
 
 ```mermaid
 flowchart TB
     Internet[Approved users / dashboard clients] --> EdgeSG[Edge security group<br/>HTTPS ingress rules]
     subgraph AWS[AWS VPC across two Availability Zones]
         subgraph Public[Public edge subnets]
-            Edge[Future TLS load balancer / proxy<br/>not created yet]
+            Edge[ALB HTTPS listener<br/>certificate and deployment inputs required]
             NAT[Optional NAT gateway(s)]
         end
         subgraph App[Private application subnets]
-            API[Future Linux Spring API<br/>not created yet]
-            W[Future Windows worker fleet<br/>not created yet]
+            API[Linux Spring API service<br/>ECS Fargate configuration]
+            W[Windows worker fleet<br/>separately deployed]
         end
         subgraph Data[Isolated data subnets]
             RDS[(Encrypted private PostgreSQL RDS 16)]
@@ -288,11 +288,13 @@ flowchart TB
 
 | Terraform area | Current responsibility |
 |---|---|
-| `terraform/main.tf` | Composes network and PostgreSQL modules and supplies shared naming/tags. |
-| `terraform/modules/network` | Two-AZ VPC; public edge, private application, and isolated data subnets; route tables; edge, worker, application, and database security groups; optional NAT. |
-| `terraform/modules/postgres` | Encrypted, private PostgreSQL RDS instance, subnet group, managed master password, backups, storage autoscaling, optional Multi-AZ, and deletion protection. |
-| `terraform/environments/*.tfvars.example` | Example environment inputs for dev/staging/prod. |
-| `terraform/environments/*.backend.hcl.example` | Separate remote Terraform state keys for environments. |
+| Standalone root (`main.tf`, `variables.tf`, `outputs.tf`) | Composes network, PostgreSQL and deployment resources; exposes environment inputs and deployment outputs. |
+| `modules/network` | VPC, public/application/data subnets, routing/NAT, flow logs, edge/worker/frontend/application/endpoint security groups, explicit rules and VPC endpoint integration. |
+| `modules/postgres` | Private encrypted PostgreSQL RDS, subnet group, managed master password, backups, monitoring and application-only access. |
+| `deployment.tf` | ECR repositories, ECS cluster/services/tasks, service discovery, ALB listeners/rules, task/deployment IAM, GitHub OIDC role, CloudWatch logs/alarms and VPC endpoints. |
+| `kms.tf` | Environment KMS key, alias and access policy. |
+| `environments/` | Dev, staging, production and demo example inputs/state keys. |
+| Standalone Terraform workflow | Format, backend-free initialization, validation and infrastructure scanners run alongside the Terraform source. |
 
 ### Intended network permissions
 
@@ -305,7 +307,7 @@ flowchart LR
     DbSG --> RDS[(Private RDS)]
 ```
 
-The network module describes security group boundaries, but workload egress is currently permissive while the destination CIDRs and endpoints are undecided. The README correctly calls out that egress restriction, endpoint-site routes, and ISE connectivity are deployment gates. Review actual plan output and security design before deploying workloads.
+The network module declares controlled security-group rules, endpoint support and configurable destination ranges. Review actual plan output against approved endpoint and ISE routes before deploying workloads. The repository's static validation does not prove a live route or connectivity.
 
 Secrets are also only partially covered: RDS manages its master password in Secrets Manager. The application database user/password, JWT secret, seed admin password, ISE credentials, and worker enrollment lifecycle still need separate secret provisioning. Terraform outputs must not be used to reveal those secrets.
 
@@ -316,7 +318,7 @@ Secrets are also only partially covered: RDS manages its master password in Secr
 - **Small, explicit API boundaries:** each caller type has its own authentication and route scope.
 - **Durable evidence plus job lifecycle:** the application can show history and still reason about retries, leases, stale attempts, and worker recovery.
 - **ISE adapter and audit:** ISE actions have an isolated transport boundary and an audit trail, while collected evidence remains non-enforcing.
-- **Terraform modules:** network and database building blocks can be repeated across environments without pretending that an incomplete compute/deployment story is already implemented.
+- **Terraform modules:** the standalone repository keeps network, database and application deployment configuration together; approved environment plans and live acceptance remain operational responsibilities.
 
 ## 11. Current state versus target state
 
@@ -326,8 +328,8 @@ Secrets are also only partially covered: RDS manages its master password in Secr
 | Local PowerShell execution | Implemented; backend launches scripts through `AgentRunner` on a Windows host. |
 | Remote worker protocol/runtime | Implemented in `worker/` backend package and `worker-runtime/`; worker enrollment, heartbeat, claim/lease, PowerShell execution, and durable result handoff are present in current source. |
 | Endpoint remote collection | Implemented through PowerShell agents and Windows remoting; endpoint machines do not host the platform's worker service. |
-| AWS VPC, security groups, and RDS foundation | Implemented as Terraform modules. |
-| AWS API/worker compute, ALB/TLS, and site connectivity | Not created by current Terraform. |
+| AWS network, RDS, application deployment and supporting IAM/monitoring configuration | Modeled in the standalone Terraform repository; live resource state is not established by this source review. |
+| Worker fleet and site/ISE connectivity | Requires environment-specific provisioning and operational acceptance. |
 | Full production deployment and live ISE verification | Requires environment-specific configuration and operational verification; consult `PRODUCTION_CHECKLIST.md` and `DECISIONS.md`. |
 
 ## 12. How to read this architecture against the source
@@ -344,6 +346,6 @@ Follow one concept from the diagram into code:
 | Session discovery | `session/IseSessionWatcher.java`, `session/IseSessionClient.java`, `session/SessionBatchWriter.java` |
 | Evidence storage | `posture/PostureIngestService.java`, plus `hardware/`, `diagnostic/`, and `indicator/` ingest services |
 | ISE actions | `ise/IseActionController.java`, `IseActionService.java`, `ErsIseTransport.java` |
-| AWS foundation | `terraform/main.tf`, `terraform/modules/network/`, `terraform/modules/postgres/` |
+| AWS infrastructure | [Standalone Terraform repository](https://github.com/devbhargav10/Endpoint-Posture-Terraform) |
 
-For simple explanations of controllers, services, entities, DTOs, and key methods, see [BACKEND_BEGINNER_GUIDE.md](BACKEND_BEGINNER_GUIDE.md). For data tables and migrations, see [DATABASE_BEGINNER_GUIDE.md](DATABASE_BEGINNER_GUIDE.md). For routes and browser interactions, see [FRONTEND_BEGINNER_GUIDE.md](FRONTEND_BEGINNER_GUIDE.md). For deployment decisions and current open work, see [DECISIONS.md](DECISIONS.md), [TERRAFORM README](../terraform/README.md), and [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md).
+For simple explanations of controllers, services, entities, DTOs, and key methods, see [BACKEND_BEGINNER_GUIDE.md](BACKEND_BEGINNER_GUIDE.md). For data tables and migrations, see [DATABASE_BEGINNER_GUIDE.md](DATABASE_BEGINNER_GUIDE.md). For routes and browser interactions, see [FRONTEND_BEGINNER_GUIDE.md](FRONTEND_BEGINNER_GUIDE.md). For deployment decisions and current open work, see [DECISIONS.md](DECISIONS.md), the [standalone Terraform repository](https://github.com/devbhargav10/Endpoint-Posture-Terraform), and [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md).
