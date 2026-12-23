@@ -1981,4 +1981,3 @@ The document now includes both HLD diagrams and these LLD diagrams:
 - Keep target-state diagrams separate from deployed-resource claims.
 - For code-level changes, update the relevant LLD section and Mermaid diagram in the same pull request as the implementation where practical.
 - Regenerate the DOCX from this Markdown only when a shareable Word deliverable is needed.
-

@@ -420,4 +420,3 @@ Approximate in Mumbai if left on 24/7: Windows t3.large about $75, target t3.med
 - "Deployed a Spring Boot + Next.js endpoint-compliance platform on AWS: Windows EC2 backend running as a service, RDS PostgreSQL 16 in a private subnet, Dockerized frontend on Linux EC2, least-privilege IAM instance roles, security-group segmentation, S3 artifact delivery, CloudWatch alarms and budget alerts."
 - Add the architecture diagram, screenshots, a cost table, the simulator results, and an honest "limitations" paragraph (ISE only in lab).
 - Link the GitHub repo with a short DEPLOYMENT.md based on this guide (without any secrets).
-

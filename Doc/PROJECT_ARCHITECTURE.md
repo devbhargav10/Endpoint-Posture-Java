@@ -349,4 +349,3 @@ Follow one concept from the diagram into code:
 | AWS infrastructure | [Standalone Terraform repository](https://github.com/devbhargav10/Endpoint-Posture-Terraform) |
 
 For simple explanations of controllers, services, entities, DTOs, and key methods, see [BACKEND_BEGINNER_GUIDE.md](BACKEND_BEGINNER_GUIDE.md). For data tables and migrations, see [DATABASE_BEGINNER_GUIDE.md](DATABASE_BEGINNER_GUIDE.md). For routes and browser interactions, see [FRONTEND_BEGINNER_GUIDE.md](FRONTEND_BEGINNER_GUIDE.md). For deployment decisions and current open work, see [DECISIONS.md](DECISIONS.md), the [standalone Terraform repository](https://github.com/devbhargav10/Endpoint-Posture-Terraform), and [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md).
-

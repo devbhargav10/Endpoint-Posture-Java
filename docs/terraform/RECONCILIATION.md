@@ -40,4 +40,3 @@ No unique infrastructure resource or environment configuration exists only in th
 The current architecture and database documentation should link to the standalone repository and describe its broader modeled scope. Old worktree handoffs and the dated HLD proposal retain their historical path descriptions as records of their original baselines; they are not build or deployment dependencies.
 
 Standalone repository: [Endpoint-Posture-Terraform](https://github.com/devbhargav10/Endpoint-Posture-Terraform). Validation is static CI evidence only. It does not prove AWS account configuration, a reviewed plan, deployed resources, or live endpoint/ISE connectivity.
-

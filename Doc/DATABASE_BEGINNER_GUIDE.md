@@ -303,4 +303,3 @@ The migration numbering has intentional gaps. Always use the actual file list as
 - [Backend beginner guide](BACKEND_BEGINNER_GUIDE.md)
 - [Frontend beginner guide](FRONTEND_BEGINNER_GUIDE.md)
 - [Terraform AWS infrastructure](https://github.com/devbhargav10/Endpoint-Posture-Terraform)
-

@@ -102,4 +102,3 @@ Before production, validate the deployed ISE certificate chain and hostname, per
 - `deploy/WORKER-DEPLOYMENT.md` — Windows service staging, identity, ACL, DPAPI and acceptance.
 - [Endpoint-Posture-Terraform](https://github.com/devbhargav10/Endpoint-Posture-Terraform) — infrastructure source, validation and deployment prerequisites.
 For the protected, manual ECS application deployment workflow and required GitHub environment variables, see [deploy/AWS-ECS-DEPLOYMENT.md](deploy/AWS-ECS-DEPLOYMENT.md).
-
