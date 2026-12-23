@@ -104,16 +104,17 @@ public final class PowerShellExecutor {
 
     /** Reject credential-bearing PowerShell parameter names before any process is started. */
     static void rejectCredentialOverrides(List<String> arguments) {
+        List<String> credentialParameters = List.of("username", "password", "plainpassword", "commoncredpath");
         for (String argument : arguments) {
             if (argument == null || argument.length() < 2) continue;
+            if (!argument.startsWith("-") && !argument.startsWith("/")) continue;
             String option = argument;
             while (option.startsWith("-") || option.startsWith("/")) option = option.substring(1);
             int separator = option.indexOf('=');
             if (separator < 0) separator = option.indexOf(':');
             String name = (separator < 0 ? option : option.substring(0, separator))
                     .toLowerCase(java.util.Locale.ROOT);
-            if (name.startsWith("u") || name.startsWith("pa") || name.startsWith("pl")
-                    || name.startsWith("comm")) {
+            if (credentialParameters.stream().anyMatch(parameter -> parameter.startsWith(name))) {
                 throw new IllegalArgumentException("Endpoint credential override arguments are not permitted");
             }
         }
