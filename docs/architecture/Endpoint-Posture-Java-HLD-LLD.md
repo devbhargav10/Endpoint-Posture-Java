@@ -840,7 +840,9 @@ The architecture documentation must distinguish verified implementation from pla
 
 The project audit supplied for this design reported 595 backend tests passing, but also identified remaining API compatibility, query performance and selective integration reviews. A passing test suite does not by itself mean the candidate changes have been integrated into the main branch or deployed to AWS.
 
-## 13. Terraform repository structure
+## 13. Terraform repository structure (historical proposal)
+
+This proposal predates the standalone [Endpoint-Posture-Terraform](https://github.com/devbhargav10/Endpoint-Posture-Terraform) repository. Use that repository for current infrastructure files and validation. The proposal below is retained as design history, not a Java checkout layout.
 
 Suggested modular structure:
 
@@ -973,8 +975,8 @@ The project is a modular Spring Boot application with a separate Windows worker 
 | `worker-runtime/` | Worker enrollment, lifecycle, backend HTTP client, PowerShell execution, durable result outbox | Java 21, Maven shaded executable |
 | `frontend/` | Operator dashboard, login/session state, API client, data hooks and page components | Next.js 16, React 19, TypeScript, Vitest |
 | `deploy/` | Windows worker installation, service configuration, service account and credential scripts | PowerShell, WinSW XML, Caddy proxy config |
-| `terraform/` | Infrastructure-as-code foundation; checked-in modules include network and PostgreSQL | Terraform |
-| `.github/workflows/` | CI and Terraform workflow definitions | GitHub Actions |
+| Standalone `Endpoint-Posture-Terraform` repository | Network, RDS, ECS/ECR, ALB, IAM/OIDC, KMS and monitoring configuration | Terraform |
+| `.github/workflows/` | Java CI and application deployment workflow definitions; infrastructure CI lives with standalone Terraform | GitHub Actions |
 | `docker-compose.yml`, Dockerfiles | Local/container development and image build definitions | Docker |
 | `docs/`, `Doc/` | Design, handoff, operations and project documentation | Markdown and supporting assets |
 
@@ -1820,15 +1822,14 @@ flowchart TD
 | Backend container | Backend Docker/build assets and Linux profile | Package Spring API as Linux image |
 | Frontend container | `frontend/Dockerfile` | Build Next.js separately from backend |
 | Local orchestration | `docker-compose.yml` | Local development/test topology, not proof of production topology |
-| Terraform network | `terraform/modules/network` | Network foundation is checked in |
-| Terraform PostgreSQL | `terraform/modules/postgres` | Managed PostgreSQL foundation is checked in |
-| ECS Fargate service | No ECS module in the inspected Terraform tree | HLD target decision; implementation remains to be added/verified |
-| ECR repositories | No ECR module in the inspected Terraform tree | Required target for immutable backend/frontend image publication; implementation remains to be added/verified |
-| ALB and ACM | HLD target components | Confirm actual Terraform resources before claiming deployed |
+| Terraform network | Standalone `modules/network` | VPC, subnet, flow-log and security-group configuration is present |
+| Terraform PostgreSQL | Standalone `modules/postgres` | Managed PostgreSQL configuration is present |
+| ECS Fargate and ECR | Standalone `deployment.tf` | Task, service and repository configuration is present; live deployment is unverified |
+| ALB and TLS | Standalone `deployment.tf` | Listeners and routing are present; certificate ARN is an environment input and live HTTPS is unverified |
 | Windows service | `deploy/` scripts, WinSW XML and worker runtime | Worker service packaging/installation assets are present |
-| CloudWatch | HLD target component | Confirm log groups, metrics and alarms in deploy configuration before claiming deployed |
-| Secrets Manager/KMS | HLD security recommendation | Confirm Terraform and runtime secret wiring before claiming deployed |
-| GitHub Actions | `.github/workflows/ci.yml`, `.github/workflows/terraform.yml` | CI and Terraform workflow definitions exist; verify their current jobs and environment gates before production use |
+| CloudWatch | Standalone `deployment.tf` | Log groups and alarms are configured; live monitoring acceptance is unverified |
+| Secrets Manager/KMS | Standalone deployment inputs and KMS resources | Configuration is present; review secret provisioning and live runtime access before claiming deployed |
+| GitHub Actions | Java CI/deployment workflows and standalone Terraform workflow | Java checks and Terraform checks are separated by repository; inspect approvals and environment configuration before release |
 
 ### 27.2 Target runtime placement
 
@@ -1917,7 +1918,7 @@ Do not infer that 50,000 endpoints can all be checked simultaneously. Capacity d
 | Windows-specific execution tests | PowerShell process invocation and real agent output contract | Windows-targeted tests; do not assume Linux CI exercises these |
 | Frontend unit tests | API helper, permissions, sessions, CSV, pagination and hooks | Vitest |
 | Frontend integration tests | Backend API contract and user-facing data flows | Vitest integration config |
-| Infrastructure validation | Terraform formatting, validation and plan review | Terraform workflow |
+| Infrastructure validation | Terraform formatting, validation and plan review | Standalone Terraform workflow |
 | Deployment smoke tests | Backend health, worker service install/start, heartbeat and job round-trip | `deploy/Test-Deployment.ps1` plus environment smoke tests |
 
 The 18 November local integration audit reported `mvn -f backend/pom.xml verify` passing 595 backend tests with V33 applied in PostgreSQL 16 Testcontainers in the integration worktree. That result is specific to that worktree/source state and must not be represented as a fresh verification of the checked-in `main` commit. The same audit identified pending work around query-plan validation, frontend build/tests after the pagination edits, and selective integration. Re-run the full matrix on the exact release commit before production deployment.
@@ -1926,7 +1927,7 @@ The 18 November local integration audit reported `mvn -f backend/pom.xml verify`
 
 1. **Current source vs local worktrees:** The repository contains multiple isolated worktrees and uncommitted work. This LLD uses the checked-in `main` commit listed at the top. Reconcile local work only through reviewed, selective integration. Preserve all unrelated worktree changes.
 2. **Pagination candidate:** V33 and the broad pagination UI/API expansion are local integration work in the audit, not part of the inspected main tree. Validate legacy array completeness, preview authorization, query plans and frontend tests before adoption.
-3. **ECS/ECR implementation:** Fargate and ECR are the selected target design, but the inspected Terraform tree only establishes network and PostgreSQL modules. ECS, ECR, ALB, ACM, CloudWatch, Secrets Manager and KMS resources need implementation or independent deployment evidence.
+3. **Infrastructure acceptance:** the standalone Terraform repository models VPC/RDS, ECS/ECR, ALB routing, IAM/OIDC, KMS, CloudWatch and VPC endpoints. A reviewed plan, approved environment configuration, live AWS deployment and connectivity checks remain separate evidence.
 4. **ISE reachability:** The code has ISE clients and transports, but live AWS-to-ISE connectivity is environment-dependent and not assumed. Network, TLS, credentials and API permissions remain deployment prerequisites.
 5. **Worker deployment topology:** Worker packaging/service scripts exist. Confirm the exact production Windows AMI, service identity, PowerShell execution policy, local outbox path, disk monitoring, upgrade/rollback and log forwarding.
 6. **Worker result schema evolution:** The current result envelope supports schema version 1. Define compatibility and deprecation policy before introducing a new schema version.
@@ -1952,7 +1953,7 @@ Use this map when changing the system:
 | Change ISE feed visibility | `SharingRuleService`, `IseFeedService`, `IseFeedAuthFilter` | V24, ADMIN authorization, feed tests and ISE consumer contract |
 | Change UI auth/session | `frontend/lib/api.ts`, `auth.ts`, `session.ts` | backend `SecurityConfig`, JWT filter, permission tests |
 | Add dashboard page | `frontend/app/(dashboard)/` | shared API client, hooks, permissions, navigation and tests |
-| Change AWS infrastructure | `terraform/` modules and root | CI Terraform workflow, state backend, plan review, HLD target architecture |
+| Change AWS infrastructure | [Standalone Terraform repository](https://github.com/devbhargav10/Endpoint-Posture-Terraform) | Its CI workflow, state backend, reviewed plan and HLD target architecture |
 
 ## 33. Mermaid diagram index
 
@@ -1980,3 +1981,4 @@ The document now includes both HLD diagrams and these LLD diagrams:
 - Keep target-state diagrams separate from deployed-resource claims.
 - For code-level changes, update the relevant LLD section and Mermaid diagram in the same pull request as the implementation where practical.
 - Regenerate the DOCX from this Markdown only when a shareable Word deliverable is needed.
+
