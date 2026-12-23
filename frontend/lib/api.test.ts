@@ -86,3 +86,39 @@ describe("jobs server pagination API", () => {
     );
   });
 });
+
+describe("worker administration API", () => {
+  it("lists workers and sends only enrollment metadata when an admin requests a token", async () => {
+    const workers = [{ id: "worker-1", name: "host-01", status: "ACTIVE" }];
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(workers), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        token: "ept_once",
+        workerName: "host-02",
+        shard: "lab",
+        expiresAt: "2026-12-23T01:00:00Z",
+      }), { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(api.workers()).resolves.toEqual(workers);
+    await expect(api.createWorkerEnrollmentToken("host-02", "lab", 30)).resolves.toMatchObject({
+      workerName: "host-02",
+      token: "ept_once",
+    });
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/v1/admin/workers");
+    expect(fetchMock.mock.calls[1]?.[0]).toBe("/api/v1/admin/workers/enrollment-tokens");
+    expect(JSON.parse((fetchMock.mock.calls[1]?.[1] as RequestInit).body as string)).toEqual({
+      workerName: "host-02",
+      shard: "lab",
+      ttlMinutes: 30,
+    });
+  });
+
+  it("revokes by encoded worker id and accepts the empty response", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(api.revokeWorker("worker/id")).resolves.toBeNull();
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/v1/admin/workers/worker%2Fid/revoke");
+    expect((fetchMock.mock.calls[0]?.[1] as RequestInit).method).toBe("POST");
+  });
+});

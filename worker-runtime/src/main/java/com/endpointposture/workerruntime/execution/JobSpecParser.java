@@ -27,6 +27,7 @@ public final class JobSpecParser {
             throw new IllegalArgumentException("Claimed job envelope is incomplete");
         }
         JsonNode s = claimed.spec();
+        rejectCredentialFields(s);
         String type = requiredText(claimed.jobType(), "jobType").toUpperCase(Locale.ROOT);
         UUID specId = UUID.fromString(requiredText(s.path("jobId").asText(null), "spec.jobId"));
         if (!specId.equals(claimed.jobId())) throw new IllegalArgumentException("Job ID does not match the typed spec");
@@ -86,6 +87,22 @@ public final class JobSpecParser {
     }
 
     private String endpoint(String path) { return backend.resolve(path).toString(); }
+
+    private static void rejectCredentialFields(JsonNode node) {
+        if (node.isObject()) {
+            var fields = node.fields();
+            while (fields.hasNext()) {
+                var field = fields.next();
+                String key = field.getKey().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+                if (key.contains("password") || key.contains("credential") || key.contains("secret")
+                        || key.equals("username") || key.equals("user"))
+                    throw new IllegalArgumentException("Endpoint credential fields are not permitted in worker job specs");
+                rejectCredentialFields(field.getValue());
+            }
+        } else if (node.isArray()) {
+            node.forEach(JobSpecParser::rejectCredentialFields);
+        }
+    }
 
     private static int positive(JsonNode node, String name) {
         JsonNode value = node.get(name);

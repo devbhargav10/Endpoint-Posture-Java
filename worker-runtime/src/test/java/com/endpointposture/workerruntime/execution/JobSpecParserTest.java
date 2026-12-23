@@ -40,6 +40,16 @@ class JobSpecParserTest {
         assertTrue(parsed.arguments().contains("-OutputOnly"));
         assertFalse(parsed.arguments().stream().anyMatch(s->s.contains("Remove-Item")));
     }
+    @Test void rejectsCredentialFieldsInRemoteJobSpecsWithoutEchoingTheirValues() throws Exception {
+        String canary = "credential-canary-value";
+        for (String field : new String[]{"username", "Password", "plain_password", "commonCredential"}) {
+            String spec = base()+",\"cimTimeoutSec\":30,\"submitTimeoutSec\":20,\""
+                    + field + "\":\"" + canary + "\"}";
+            IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                    () -> parser.parse(job("HARDWARE_CHECK", spec)));
+            assertFalse(error.getMessage().contains(canary));
+        }
+    }
     private static String base() {
         return "{\"jobId\":\""+ID+"\",\"target\":\"host-01\",\"processTimeoutSeconds\":120";
     }

@@ -10,5 +10,6 @@ RUN addgroup -S posture && adduser -S -G posture -h /app posture
 WORKDIR /app
 COPY --from=build --chown=posture:posture /src/target/endpoint-posture-java-0.1.0-SNAPSHOT.jar /app/app.jar
 USER posture
+ENV SPRING_PROFILES_ACTIVE=linux
 EXPOSE 8090
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-Duser.timezone=UTC", "-jar", "/app/app.jar"]

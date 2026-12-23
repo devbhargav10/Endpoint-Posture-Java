@@ -29,6 +29,9 @@ class PowerShellExecutorWindowsTest {
     private PowerShellExecutor executor(String exe,int cap) {
         return new PowerShellExecutor(new PowerShellExecutionConfig(true,exe,scripts,Duration.ofSeconds(1),cap));
     }
+    private PowerShellExecutor credentialExecutor(String exe, int cap, Path credentialFile) {
+        return new PowerShellExecutor(new PowerShellExecutionConfig(true, exe, scripts, Duration.ofSeconds(1), cap, credentialFile));
+    }
     private String envelope(String outcome,String payload) {
         return "{\"schemaVersion\":1,\"jobId\":\""+ID+"\",\"jobType\":\"HARDWARE_CHECK\","
                 + "\"collectionOutcome\":\""+outcome+"\",\"reportPayload\":"+payload+","
@@ -51,6 +54,38 @@ class PowerShellExecutorWindowsTest {
         assertEquals(7,result.exitCode());
         assertEquals("PARTIAL",result.result().path("collectionOutcome").asText());
         assertTrue(result.result().path("reportPayload").path("partial").asBoolean());
+    }
+    @Test void passesOnlyProtectedCredentialPathToCollectionScript() throws Exception {
+        Path credentialFile = scripts.resolve("protected-endpoint.xml");
+        Files.writeString(credentialFile, "DPAPI-protected test fixture");
+        script("param([string]$CommonCredPath); Write-Output ('RESULT_JSON:" + envelope("SUCCESS", "{}")
+                + "'); if (-not $CommonCredPath -or $CommonCredPath -ne '" + credentialFile.toString().replace("'", "''")
+                + "') { exit 9 }");
+
+        var result = credentialExecutor("powershell.exe", 4096, credentialFile)
+                .execute(claimed(Duration.ofMinutes(2)), job(Duration.ofSeconds(20)));
+        assertEquals(0, result.exitCode());
+        assertTrue(result.result().path("jobId").isTextual());
+        assertFalse(result.result().toString().contains("DPAPI-protected test fixture"));
+    }
+    @Test void rejectsCredentialOverridesBeforeLaunchingPowerShellWithoutEchoingValues() throws Exception {
+        Path marker = scripts.resolve("should-not-run.txt");
+        String markerPath = marker.toString().replace("'", "''");
+        script("Set-Content -LiteralPath '" + markerPath + "' -Value 'launched'; Write-Output 'RESULT_JSON:"
+                + envelope("SUCCESS", "{}") + "'");
+
+        for (List<String> args : List.of(
+                List.of("-Username", "user-canary"), List.of("/UsEr:USER-CANARY"),
+                List.of("-Password", "password-canary"), List.of("-pAsS=PASSWORD-CANARY"),
+                List.of("-PlainPassword=PLAIN-CANARY"), List.of("-pl:PLAIN-CANARY"),
+                List.of("-CommonCredPath", "credential-path-canary"), List.of("/COMM:path-canary"))) {
+            ValidatedJob unsafe = new ValidatedJob(ID, 1, "HARDWARE_CHECK", "hardware_health_agent.ps1",
+                    args, Duration.ofSeconds(20));
+            IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                    () -> executor("powershell.exe", 4096).execute(claimed(Duration.ofMinutes(2)), unsafe));
+            assertFalse(error.getMessage().contains("canary"));
+            assertFalse(Files.exists(marker), "PowerShell must not start for credential override arguments");
+        }
     }
     @Test void boundsRetainedStdoutAndStderr() throws Exception {
         script("Write-Output 'RESULT_JSON:"+envelope("SUCCESS","{}")+"'; 1..500 | ForEach-Object { Write-Output ('x' * 100) }; [Console]::Error.WriteLine('y' * 5000)");

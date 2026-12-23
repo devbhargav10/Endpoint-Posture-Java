@@ -58,8 +58,11 @@ public class JobSpecFactory {
     }
 
     private static String targetFor(Endpoint endpoint) {
-        if (endpoint.getIpAddress() != null && !endpoint.getIpAddress().isBlank()) return endpoint.getIpAddress();
+        // WinRM HTTPS validates the endpoint certificate against the requested name.
+        // Prefer the reported hostname when available; an IP can only work when the
+        // endpoint certificate explicitly contains that IP as a subject alternative name.
         if (endpoint.getHostname() != null && !endpoint.getHostname().isBlank()) return endpoint.getHostname();
+        if (endpoint.getIpAddress() != null && !endpoint.getIpAddress().isBlank()) return endpoint.getIpAddress();
         throw new IllegalStateException("Endpoint " + endpoint.getMacAddress()
                 + " has neither an IP address nor a hostname");
     }

@@ -17,4 +17,17 @@ class PowerShellExecutionConfigTest {
         assertThrows(IllegalArgumentException.class,()->new PowerShellExecutionConfig(true,"powershell.exe",Path.of("."),Duration.ofSeconds(1),0));
         assertThrows(IllegalArgumentException.class,()->new PowerShellExecutionConfig(true,"powershell.exe",Path.of("."),Duration.ofSeconds(-1),1024));
     }
+
+    @Test void endpointCredentialConfigurationCarriesOnlyAProtectedFilePath() {
+        var c = PowerShellExecutionConfig.fromEnvironment(Map.of(
+                "EP_ENDPOINT_CREDENTIAL_FILE", "C:\\ProgramData\\EndpointPostureWorker\\credentials\\posture.xml"));
+        assertEquals(Path.of("C:\\ProgramData\\EndpointPostureWorker\\credentials\\posture.xml"),
+                c.endpointCredentialFile());
+        assertFalse(c.toString().contains("password"));
+    }
+
+    @Test void executionCannotBeEnabledWithoutProtectedCredentialPath() {
+        assertThrows(IllegalArgumentException.class, () -> PowerShellExecutionConfig.fromEnvironment(
+                Map.of("EP_POWERSHELL_EXECUTION_ENABLED", "true")));
+    }
 }

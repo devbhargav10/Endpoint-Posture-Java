@@ -33,7 +33,7 @@ class JobSpecFactoryTest {
     @Test
     void buildsPostureSpecWithActivePolicy() {
         var spec = assertInstanceOf(PostureSpec.class, factory.build(job(JobType.POSTURE_CHECK), endpoint("10.0.0.5", "host01")));
-        assertEquals("10.0.0.5", spec.target());
+        assertEquals("host01", spec.target());
         assertEquals(4, spec.policyVersion());
         assertEquals(List.of("Required App"), spec.requiredApps());
         assertEquals(List.of("Blocked App"), spec.blockedApps());
@@ -63,9 +63,10 @@ class JobSpecFactoryTest {
     }
 
     @Test
-    void prefersIpAndFallsBackToHostname() {
-        assertEquals("10.0.0.5", factory.build(job(JobType.HARDWARE_CHECK), endpoint("10.0.0.5", "host01")).target());
+    void prefersCertificateHostnameAndFallsBackToIp() {
+        assertEquals("host01", factory.build(job(JobType.HARDWARE_CHECK), endpoint("10.0.0.5", "host01")).target());
         assertEquals("host01", factory.build(job(JobType.HARDWARE_CHECK), endpoint(null, "host01")).target());
+        assertEquals("10.0.0.5", factory.build(job(JobType.HARDWARE_CHECK), endpoint("10.0.0.5", null)).target());
     }
 
     @Test
