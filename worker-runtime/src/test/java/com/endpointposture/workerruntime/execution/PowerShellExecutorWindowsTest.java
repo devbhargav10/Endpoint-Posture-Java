@@ -58,14 +58,14 @@ class PowerShellExecutorWindowsTest {
     @Test void passesOnlyProtectedCredentialPathToCollectionScript() throws Exception {
         Path credentialFile = scripts.resolve("protected-endpoint.xml");
         Files.writeString(credentialFile, "DPAPI-protected test fixture");
-        script("param([string]$CommonCredPath); Write-Output ('RESULT_JSON:" + envelope("SUCCESS", "{}")
-                + "'); if (-not $CommonCredPath -or $CommonCredPath -ne '" + credentialFile.toString().replace("'", "''")
-                + "') { exit 9 }");
+        script("param([string]$CommonCredPath); $result = [ordered]@{ schemaVersion = 1; jobId = '" + ID
+                + "'; jobType = 'HARDWARE_CHECK'; collectionOutcome = 'SUCCESS'; reportPayload = @{ path = $CommonCredPath };"
+                + " errors = @(); warnings = @() }; Write-Output ('RESULT_JSON:' + (ConvertTo-Json -InputObject $result -Depth 5 -Compress))");
 
         var result = credentialExecutor("powershell.exe", 4096, credentialFile)
                 .execute(claimed(Duration.ofMinutes(2)), job(Duration.ofSeconds(20)));
         assertEquals(0, result.exitCode());
-        assertTrue(result.result().path("jobId").isTextual());
+        assertEquals(credentialFile.toRealPath().toString(), result.result().path("reportPayload").path("path").asText());
         assertFalse(result.result().toString().contains("DPAPI-protected test fixture"));
     }
     @Test void rejectsCredentialOverridesBeforeLaunchingPowerShellWithoutEchoingValues() throws Exception {
