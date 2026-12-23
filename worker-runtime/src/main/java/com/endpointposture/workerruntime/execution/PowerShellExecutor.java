@@ -30,6 +30,7 @@ public final class PowerShellExecutor {
     public PowerShellExecutor(PowerShellExecutionConfig config) { this.config = config; }
 
     public ExecutionResult execute(ClaimedJob claimed, ValidatedJob job) throws Exception {
+        rejectCredentialOverrides(job.arguments());
         Path script = resolveApprovedScript(job.scriptName());
         Instant deadline = claimed.leaseExpiresAt().minus(config.leaseSafetyMargin());
         Duration remaining = Duration.between(Instant.now(), deadline);
@@ -45,6 +46,13 @@ public final class PowerShellExecutor {
         command.add("RemoteSigned");
         command.add("-File");
         command.add(script.toString());
+        if (config.endpointCredentialFile() != null) {
+            Path credentialFile = config.endpointCredentialFile();
+            if (!Files.isRegularFile(credentialFile) || Files.isSymbolicLink(credentialFile))
+                throw new IOException("Protected endpoint credential file is missing or is not a regular file");
+            command.add("-CommonCredPath");
+            command.add(credentialFile.toRealPath().toString());
+        }
         command.addAll(job.arguments());
 
         ProcessBuilder builder = new ProcessBuilder(command);
@@ -91,6 +99,24 @@ public final class PowerShellExecutor {
         } finally {
             if (process.isAlive() || descendants.values().stream().anyMatch(ProcessHandle::isAlive))
                 terminateTree(process, descendants.values());
+        }
+    }
+
+    /** Reject credential-bearing PowerShell parameter names before any process is started. */
+    static void rejectCredentialOverrides(List<String> arguments) {
+        List<String> credentialParameters = List.of("username", "password", "plainpassword", "commoncredpath");
+        for (String argument : arguments) {
+            if (argument == null || argument.length() < 2) continue;
+            if (!argument.startsWith("-") && !argument.startsWith("/")) continue;
+            String option = argument;
+            while (option.startsWith("-") || option.startsWith("/")) option = option.substring(1);
+            int separator = option.indexOf('=');
+            if (separator < 0) separator = option.indexOf(':');
+            String name = (separator < 0 ? option : option.substring(0, separator))
+                    .toLowerCase(java.util.Locale.ROOT);
+            if (credentialParameters.stream().anyMatch(parameter -> parameter.startsWith(name))) {
+                throw new IllegalArgumentException("Endpoint credential override arguments are not permitted");
+            }
         }
     }
 

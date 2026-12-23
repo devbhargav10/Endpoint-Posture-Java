@@ -35,10 +35,11 @@ public final class SystemHealthDtos {
     /**
      * @param enabled whether the worker pool bean exists ({@code app.jobs.workers.enabled})
      * @param threads configured worker threads; 0 when the pool is disabled
-     * @param mode    {@code LOCAL} when this backend runs agents itself; {@code REMOTE_PENDING} when
-     *                the local pool is off (Linux profile) and remote workers are not yet implemented
+     * @param mode         {@code LOCAL}, {@code REMOTE}, {@code REMOTE_STALE}, or {@code REMOTE_PENDING}
+     * @param remoteActive enrolled remote workers with a recent heartbeat
+     * @param remoteStale  enabled remote workers without a recent heartbeat
      */
-    public record Workers(boolean enabled, int threads, String mode) {}
+    public record Workers(boolean enabled, int threads, String mode, long remoteActive, long remoteStale) {}
 
     /**
      * @param status    {@code UP}, {@code DEGRADED} or {@code DOWN}

@@ -42,6 +42,7 @@ function Get-WorkerInputs([string]$Root) {
         Scripts = Join-Path $root 'scripts'
         Xml = Join-Path $root 'deploy\EndpointPostureWorker.xml'
         Bootstrap = Join-Path $root 'deploy\Initialize-PostureWorkerCredentials.ps1'
+        EndpointCredentialBootstrap = Join-Path $root 'deploy\Initialize-EndpointPostureCredential.ps1'
         Prepare = Join-Path $root 'deploy\Prepare-PostureWorkerDeployment.ps1'
     }
 }
@@ -57,7 +58,7 @@ function Assert-WinSW([string]$Path, [string]$Digest) {
 
 if ($PSCmdlet.ParameterSetName -eq 'BuildBundle') {
     $inputs = Get-WorkerInputs $RepositoryRoot
-    foreach ($path in @($inputs.Jar, $inputs.Xml, $inputs.Bootstrap, $inputs.Prepare)) {
+    foreach ($path in @($inputs.Jar, $inputs.Xml, $inputs.Bootstrap, $inputs.EndpointCredentialBootstrap, $inputs.Prepare)) {
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Required bundle input is missing: $path" }
     }
     if ((Get-Item -LiteralPath $inputs.Jar).Length -lt 1) { throw 'Worker JAR is empty.' }
@@ -78,9 +79,10 @@ if ($PSCmdlet.ParameterSetName -eq 'BuildBundle') {
         foreach ($scriptName in $approvedScripts) { Copy-Item -LiteralPath (Join-Path $inputs.Scripts $scriptName) -Destination (Join-Path $bundleRoot "scripts\$scriptName") }
         Copy-Item -LiteralPath $inputs.Xml -Destination (Join-Path $bundleRoot 'EndpointPostureWorker.xml')
         Copy-Item -LiteralPath $inputs.Bootstrap -Destination (Join-Path $bundleRoot 'Initialize-PostureWorkerCredentials.ps1')
+        Copy-Item -LiteralPath $inputs.EndpointCredentialBootstrap -Destination (Join-Path $bundleRoot 'Initialize-EndpointPostureCredential.ps1')
         Copy-Item -LiteralPath $inputs.Prepare -Destination (Join-Path $bundleRoot 'Prepare-PostureWorkerDeployment.ps1')
         Copy-Item -LiteralPath $WinSWPath -Destination (Join-Path $bundleRoot 'WinSW.NET461.exe')
-        $files = @('worker-runtime.jar') + @($approvedScripts | ForEach-Object { "scripts\$_" }) + @('EndpointPostureWorker.xml','Initialize-PostureWorkerCredentials.ps1','Prepare-PostureWorkerDeployment.ps1','WinSW.NET461.exe')
+        $files = @('worker-runtime.jar') + @($approvedScripts | ForEach-Object { "scripts\$_" }) + @('EndpointPostureWorker.xml','Initialize-PostureWorkerCredentials.ps1','Initialize-EndpointPostureCredential.ps1','Prepare-PostureWorkerDeployment.ps1','WinSW.NET461.exe')
         $entries = foreach ($relative in $files) {
             $file = Join-Path $bundleRoot $relative
             [pscustomobject]@{ path = $relative.Replace('\','/'); sha256 = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash }
@@ -130,10 +132,10 @@ if ($bundleRoot.StartsWith($InstallDirectory.TrimEnd('\') + '\',[StringCompariso
     $DataDirectory.StartsWith($bundleRoot.TrimEnd('\') + '\',[StringComparison]::OrdinalIgnoreCase)) { throw 'Bundle, install and data paths must be disjoint.' }
 if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw "Bundle manifest is missing: $manifestPath" }
 $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-if ($manifest.format -ne 1 -or $manifest.files.Count -ne 9) { throw 'Unsupported or incomplete worker bundle manifest.' }
-$expectedFiles = @('worker-runtime.jar') + @($approvedScripts | ForEach-Object { "scripts/$_" }) + @('EndpointPostureWorker.xml','Initialize-PostureWorkerCredentials.ps1','Prepare-PostureWorkerDeployment.ps1','WinSW.NET461.exe')
+$expectedFiles = @('worker-runtime.jar') + @($approvedScripts | ForEach-Object { "scripts/$_" }) + @('EndpointPostureWorker.xml','Initialize-PostureWorkerCredentials.ps1','Initialize-EndpointPostureCredential.ps1','Prepare-PostureWorkerDeployment.ps1','WinSW.NET461.exe')
+if ($manifest.format -ne 1 -or @($manifest.files).Count -ne $expectedFiles.Count) { throw 'Unsupported or incomplete worker bundle manifest.' }
 if ((@($manifest.files.path | Sort-Object) -join '|') -ne (@($expectedFiles | Sort-Object) -join '|')) { throw 'Bundle manifest contains missing, duplicate or unexpected artifacts.' }
-$expectedTopLevel = @('worker-runtime.jar','scripts','EndpointPostureWorker.xml','Initialize-PostureWorkerCredentials.ps1','Prepare-PostureWorkerDeployment.ps1','WinSW.NET461.exe',$manifestName) | Sort-Object
+$expectedTopLevel = @('worker-runtime.jar','scripts','EndpointPostureWorker.xml','Initialize-PostureWorkerCredentials.ps1','Initialize-EndpointPostureCredential.ps1','Prepare-PostureWorkerDeployment.ps1','WinSW.NET461.exe',$manifestName) | Sort-Object
 $actualTopLevel = @(Get-ChildItem -LiteralPath $bundleRoot -Force | ForEach-Object Name | Sort-Object)
 if (($actualTopLevel -join '|') -ne ($expectedTopLevel -join '|')) { throw 'Bundle contains missing or unexpected top-level files.' }
 $bundledPreparePath = [IO.Path]::GetFullPath((Join-Path $bundleRoot 'Prepare-PostureWorkerDeployment.ps1'))
@@ -158,8 +160,10 @@ $winsw = Assert-WinSW $bundleWinSW $ExpectedWinSWSha256
 if ($manifest.winswProductVersion -ne $winsw.Version) { throw 'WinSW version does not match the bundle manifest.' }
 $template = Join-Path $bundleRoot 'EndpointPostureWorker.xml'
 $bootstrap = Join-Path $bundleRoot 'Initialize-PostureWorkerCredentials.ps1'
+$endpointCredentialBootstrap = Join-Path $bundleRoot 'Initialize-EndpointPostureCredential.ps1'
 $xmlCheck = [Xml.XmlDocument]::new(); $xmlCheck.Load($template)
 if (-not $xmlCheck.SelectSingleNode('/service/env[@name="EP_BACKEND_URL"]') -or
+    -not $xmlCheck.SelectSingleNode('/service/env[@name="EP_ENDPOINT_CREDENTIAL_FILE"]') -or
     -not $xmlCheck.SelectSingleNode('/service/logpath')) { throw 'Worker WinSW XML is missing required configuration nodes.' }
 if (-not $PSCmdlet.ShouldProcess($InstallDirectory, 'Stage verified worker bundle and create empty persistent data/log directories')) { return }
 
@@ -173,16 +177,19 @@ New-Item -ItemType Directory -Path $InstallDirectory -ErrorAction Stop | Out-Nul
 try {
     New-Item -ItemType Directory -Path $DataDirectory -ErrorAction Stop | Out-Null
     New-Item -ItemType Directory -Path $LogDirectory -ErrorAction Stop | Out-Null
+    New-Item -ItemType Directory -Path (Join-Path $DataDirectory 'credentials') -ErrorAction Stop | Out-Null
     Copy-Item -LiteralPath (Join-Path $bundleRoot 'worker-runtime.jar') -Destination (Join-Path $InstallDirectory 'worker-runtime.jar')
     New-Item -ItemType Directory -Path (Join-Path $InstallDirectory 'scripts') | Out-Null
     foreach ($scriptName in $approvedScripts) { Copy-Item -LiteralPath (Join-Path $bundleRoot "scripts\$scriptName") -Destination (Join-Path $InstallDirectory "scripts\$scriptName") }
     Copy-Item -LiteralPath $bootstrap -Destination (Join-Path $InstallDirectory 'Initialize-PostureWorkerCredentials.ps1')
+    Copy-Item -LiteralPath $endpointCredentialBootstrap -Destination (Join-Path $InstallDirectory 'Initialize-EndpointPostureCredential.ps1')
     Copy-Item -LiteralPath $bundleWinSW -Destination (Join-Path $InstallDirectory 'EndpointPostureWorker.exe')
     $xml = [Xml.XmlDocument]::new(); $xml.PreserveWhitespace = $true; $xml.Load($template)
     $xml.SelectSingleNode('/service/executable').InnerText = $javaPath
     $xml.SelectSingleNode('/service/env[@name="EP_BACKEND_URL"]').SetAttribute('value',$uri.GetLeftPart([UriPartial]::Authority))
     $xml.SelectSingleNode('/service/env[@name="EP_WORKER_STATE_FILE"]').SetAttribute('value',(Join-Path $DataDirectory 'state.json'))
     $xml.SelectSingleNode('/service/env[@name="EP_WORKER_DATA_DIRECTORY"]').SetAttribute('value',$DataDirectory)
+    $xml.SelectSingleNode('/service/env[@name="EP_ENDPOINT_CREDENTIAL_FILE"]').SetAttribute('value',(Join-Path $DataDirectory 'credentials\posture_common_cred.xml'))
     $xml.SelectSingleNode('/service/env[@name="EP_SCRIPTS_DIRECTORY"]').SetAttribute('value',(Join-Path $InstallDirectory 'scripts'))
     $xml.SelectSingleNode('/service/env[@name="EP_POWERSHELL_EXE"]').SetAttribute('value',$powershellPath)
     $xml.SelectSingleNode('/service/workingdirectory').InnerText = $InstallDirectory

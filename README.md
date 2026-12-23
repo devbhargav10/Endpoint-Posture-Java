@@ -107,3 +107,4 @@ Before production, validate the deployed ISE certificate chain and hostname, per
 - `Doc/BACKEND_RELEASE_READINESS.md` — test evidence, limitations and acceptance gates.
 - `deploy/WORKER-DEPLOYMENT.md` — Windows service staging, identity, ACL, DPAPI and acceptance.
 - `terraform/README.md` — infrastructure scope, local validation and deployment prerequisites.
+For the protected, manual ECS application deployment workflow and required GitHub environment variables, see [deploy/AWS-ECS-DEPLOYMENT.md](deploy/AWS-ECS-DEPLOYMENT.md).

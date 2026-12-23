@@ -196,7 +196,9 @@ export interface SystemHealth {
   workers: {
     enabled: boolean;
     threads: number;
-    mode?: "LOCAL" | "REMOTE_PENDING";
+    mode?: "LOCAL" | "REMOTE" | "REMOTE_STALE" | "REMOTE_PENDING";
+    remoteActive?: number;
+    remoteStale?: number;
   };
   warnings: string[];
 }
@@ -211,6 +213,29 @@ export interface UserView {
   enabled: boolean;
   createdAt: string;
   locked: boolean;
+}
+
+export type WorkerStatus = "ACTIVE" | "STALE" | "REVOKED";
+
+/** Matches WorkerRegistryService.WorkerView; API keys are never included. */
+export interface WorkerView {
+  id: string;
+  name: string;
+  shard: string;
+  enabled: boolean;
+  createdAt: string;
+  lastSeenAt: string | null;
+  revokedAt: string | null;
+  createdBy: string;
+  status: WorkerStatus;
+}
+
+/** Single-use secret returned only when an administrator issues enrollment. */
+export interface WorkerEnrollmentToken {
+  token: string;
+  workerName: string;
+  shard: string;
+  expiresAt: string;
 }
 
 // ── Warranty types ─────────────────────────────────────────────────────────────
@@ -709,6 +734,17 @@ export const api = {
     }),
 
   users: () => request<UserView[]>("/api/v1/users"),
+
+  workers: () => request<WorkerView[]>("/api/v1/admin/workers"),
+
+  createWorkerEnrollmentToken: (workerName: string, shard: string, ttlMinutes = 60) =>
+    request<WorkerEnrollmentToken>("/api/v1/admin/workers/enrollment-tokens", {
+      method: "POST",
+      body: JSON.stringify({ workerName, shard, ttlMinutes }),
+    }),
+
+  revokeWorker: (id: string) =>
+    request<void>("/api/v1/admin/workers/" + encodeURIComponent(id) + "/revoke", { method: "POST" }),
 
   usersPage: (page = 0, size = DEFAULT_PAGE_SIZE) =>
     request<PageResponse<UserView>>(`/api/v1/users/page?page=${page}&size=${size}`),

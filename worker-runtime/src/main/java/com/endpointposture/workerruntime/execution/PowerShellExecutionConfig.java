@@ -6,12 +6,20 @@ import java.util.Map;
 
 /** Local execution settings. Execution is deliberately opt-in until script output contracts are audited. */
 public record PowerShellExecutionConfig(boolean enabled, String executable, Path scriptsDirectory,
-                                        Duration leaseSafetyMargin, int maxOutputBytes) {
+                                        Duration leaseSafetyMargin, int maxOutputBytes,
+                                        Path endpointCredentialFile) {
+    public PowerShellExecutionConfig(boolean enabled, String executable, Path scriptsDirectory,
+                                     Duration leaseSafetyMargin, int maxOutputBytes) {
+        this(enabled, executable, scriptsDirectory, leaseSafetyMargin, maxOutputBytes, null);
+    }
+
     public PowerShellExecutionConfig {
         if (executable == null || executable.isBlank()) throw new IllegalArgumentException("PowerShell executable is required");
         if (scriptsDirectory == null) throw new IllegalArgumentException("Script directory is required");
         if (leaseSafetyMargin == null || leaseSafetyMargin.isNegative()) throw new IllegalArgumentException("Lease safety margin cannot be negative");
         if (maxOutputBytes < 1024 || maxOutputBytes > 16 * 1024 * 1024) throw new IllegalArgumentException("Output limit must be between 1 KiB and 16 MiB");
+        if (endpointCredentialFile != null)
+            endpointCredentialFile = endpointCredentialFile.toAbsolutePath().normalize();
     }
 
     public static PowerShellExecutionConfig fromEnvironment(Map<String, String> env) {
@@ -26,7 +34,12 @@ public record PowerShellExecutionConfig(boolean enabled, String executable, Path
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException("PowerShell execution numeric settings must be whole numbers");
         }
+        String credentialFile = env.get("EP_ENDPOINT_CREDENTIAL_FILE");
+        Path endpointCredential = credentialFile == null || credentialFile.isBlank()
+                ? null : Path.of(credentialFile.trim());
+        if (enabled && endpointCredential == null)
+            throw new IllegalArgumentException("EP_ENDPOINT_CREDENTIAL_FILE is required when PowerShell execution is enabled");
         return new PowerShellExecutionConfig(enabled, executable, Path.of(scripts).toAbsolutePath().normalize(),
-                Duration.ofSeconds(margin), output);
+                Duration.ofSeconds(margin), output, endpointCredential);
     }
 }

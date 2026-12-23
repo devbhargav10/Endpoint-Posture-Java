@@ -100,6 +100,8 @@ try {
         "Certificate validation bypass is not allowed."
     foreach ($agentName in @("posture_agent.ps1", "hardware_health_agent.ps1", "diagnostic_agent.ps1", "security_indicator_agent.ps1")) {
         $agentSource = Get-Content -LiteralPath (Join-Path $scriptRoot $agentName) -Raw
+        Assert-True ($agentSource -match '(?s)\[string\]\$CommonCredPath\s*=') `
+            "$agentName does not accept the worker's protected credential file path."
         Assert-True ($agentSource -match 'PostureWinRmTransport\.ps1') "$agentName does not load centralized WinRM transport."
         Assert-True ($agentSource -notmatch '(?m)^\s*Invoke-Command\s*`?\s*$') "$agentName has a direct remoting path."
         Assert-True ($agentSource -notmatch '(?i)DCOM\s+first|fallback\s+to\s+CIM/DCOM|Port\s+5985') `
@@ -160,8 +162,34 @@ try {
     Remove-Item -LiteralPath $tempDirectory -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+$endpointProvisioner = Get-Content -LiteralPath (Join-Path $scriptRoot '../deploy/Initialize-EndpointPostureCredential.ps1') -Raw
+Assert-True ($endpointProvisioner.Contains('Get-Credential') -and $endpointProvisioner.Contains('Export-Clixml')) `
+    'Endpoint credential provisioning must use an interactive secure prompt and DPAPI-backed Export-Clixml.'
+Assert-True ($endpointProvisioner.Contains('WindowsIdentity]::GetCurrent()') -and
+    $endpointProvisioner.Contains('SetAccessRuleProtection($true, $false)')) `
+    'Endpoint credential provisioning must bind to the current worker identity and protected DACL.'
+Assert-True (-not ($endpointProvisioner -match '(?im)\$env:[A-Z0-9_]*(PASSWORD|SECRET)[A-Z0-9_]*\s*=')) `
+    'Endpoint credential provisioning must not put a password in an environment variable.'
+
+$deploymentSource = Get-Content -LiteralPath (Join-Path $scriptRoot '../deploy/Prepare-PostureWorkerDeployment.ps1') -Raw
+Assert-True ($deploymentSource.Contains("'Initialize-EndpointPostureCredential.ps1'") -and
+    $deploymentSource.Contains('@($manifest.files).Count -ne $expectedFiles.Count')) `
+    'Worker bundle staging must include the endpoint credential provisioner and validate the generated artifact count.'
+
+$workerXml = [xml](Get-Content -LiteralPath (Join-Path $scriptRoot '../deploy/EndpointPostureWorker.xml') -Raw)
+$credentialPathNode = $workerXml.SelectSingleNode('/service/env[@name="EP_ENDPOINT_CREDENTIAL_FILE"]')
+Assert-True ($null -ne $credentialPathNode -and $credentialPathNode.GetAttribute('value').Contains('CREDENTIAL_FILE')) `
+    'Worker service XML must contain an unresolved credential-file path placeholder, never a credential value.'
+$executionConfigSource = Get-Content -LiteralPath (Join-Path $scriptRoot '../worker-runtime/src/main/java/com/endpointposture/workerruntime/execution/PowerShellExecutionConfig.java') -Raw
+$executorSource = Get-Content -LiteralPath (Join-Path $scriptRoot '../worker-runtime/src/main/java/com/endpointposture/workerruntime/execution/PowerShellExecutor.java') -Raw
+Assert-True ($executionConfigSource.Contains('EP_ENDPOINT_CREDENTIAL_FILE') -and
+    $executorSource.Contains('command.add("-CommonCredPath")')) `
+    'The worker must pass only its configured protected credential path to collectors.'
+Assert-True (-not $executorSource.Contains('GetNetworkCredential') -and -not $executorSource.Contains('Password=')) `
+    'The worker executor must not read or append a plaintext endpoint password.'
+
 if ($dpapiProfileUnavailable) {
-    Write-Output "PASS: HTTPS transport enforcement, no certificate bypass, centralized collectors, exact ACL, and ACL failure handling. SKIP: DPAPI profile unavailable in this execution context."
+    Write-Output "PASS: HTTPS transport enforcement, no certificate bypass, centralized collectors, exact ACL, DPAPI provisioning boundary and secret-redaction checks. SKIP: DPAPI profile unavailable in this execution context."
 } else {
-    Write-Output "PASS: HTTPS transport enforcement, no certificate bypass, centralized collectors, exact ACL, DPAPI round-trip, and ACL failure handling."
+    Write-Output "PASS: HTTPS transport enforcement, no certificate bypass, centralized collectors, exact ACL, DPAPI round-trip, protected endpoint provisioning boundary and secret-redaction checks."
 }

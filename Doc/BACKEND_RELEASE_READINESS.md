@@ -1,64 +1,46 @@
 # Backend release readiness
 
-**Audit date:** 2026-11-16
-**Merged application branch:** `main`
-**Base:** `main` at `71b77a4df639d37796da3f53db74d8e463b87198`
-**State:** PR #20 merged to `main` as `a04aefbcbb2149e0ea6fb8fe7ff3f5e88605be06`. GitHub Actions run `43859069702` passed backend, Windows worker, frontend, live API integration, and both Docker image builds. Production and live ISE/worker acceptance remain outstanding.
+**Review date:** 2026-12-23
+**Current Java main:** 3546910789cb74da4f10ac0b236e754d80b42987
+**Integration branch:** codex/phase2-consolidation, based on the current Java main above
+**Release state:** PRs #26 and #27 are merged and their CI runs passed. Local integration work is not yet published. Live worker and endpoint acceptance is outstanding.
 
-## Implementation reviewed
+## Merged implementation
 
-The application baseline includes Spring Boot API and Flyway schema management, JWT login and RBAC, bounded collection APIs, worker enrollment and revocable credentials, heartbeat and lifecycle state, job leases and fencing, active-job deduplication, crash recovery, durable result receipts/replay, Cisco ISE TLS verification and hardened XML parsing, ISE action auditing/reconciliation/recovery, and a Linux profile that does not run the Windows PowerShell worker.
+PR #26 enforces WinRM HTTPS on TCP 5986, validates endpoint certificate CA and name, removes HTTP/DCOM fallback, hardens DPAPI credential file ACLs, and tests the PowerShell agent integrations. Its CI run [50740401663](https://github.com/devbhargav10/Endpoint-Posture-Java/actions/runs/50740401663) passed backend, Windows worker, frontend, and image build jobs.
 
-The ISE TLS/XML protections introduced in the PR #17 security work are present in `main`; `main` also has later durable ISE action handling. PR #17 was not blindly merged. Remote PowerShell endpoint collection remains disabled until secure endpoint credential delivery is implemented and tested.
+PR #27 standardizes user API pagination to default 25 and maximum 200, adds database-backed job filters, and adds frontend JobsTable behavior and tests. Its corrected CI run [50744654019](https://github.com/devbhargav10/Endpoint-Posture-Java/actions/runs/50744654019) passed backend, Windows worker, frontend, and image build jobs.
 
-## Verification results
+The main branch also contains authenticated and revocable worker enrollment, heartbeat and lifecycle state, fenced job leases, crash recovery, durable result receipts/replay, ISE TLS and XML protections, and Linux profile configuration.
 
-Backend command, run from `backend/`:
+## Local integration changes and evidence
 
-```text
-mvn -B clean verify "-Duser.timezone=UTC"
-```
+The isolated integration branch adds hostname-first worker job targeting for certificate name validation, active/stale remote worker counts on System Health, and an admin-only worker inventory/enrollment/revocation interface. The existing backend image now explicitly sets SPRING_PROFILES_ACTIVE=linux; it is multi-stage, uses a JRE runtime and non-root posture account, and exposes port 8090.
 
-- Exit code 0; `BUILD SUCCESS`; 4m41s.
-- 84 Surefire XML reports; 595 tests; 0 failures, 0 errors, 0 skipped.
-- Docker/Testcontainers PostgreSQL 16.15 ran successfully.
-- Flyway validated and exercised 29 migrations through V32, including worker authentication/receipts, recovery, active-job deduplication, and durable ISE operations.
-- Spring Boot executable JAR was packaged at `backend/target/endpoint-posture-java-0.1.0-SNAPSHOT.jar`.
-- JPA and Hikari contexts shut down cleanly. The earlier forced Surefire shutdown issue was fixed by closing database-backed Spring test contexts after each class. This run had no forced-fork termination. I also removed the duplicate Surefire timezone `argLine` and the ineffective Hikari idle-timeout setting for the fixed-size pool; the final run did not emit either warning.
+Worker credential support is partial. An interactive helper can create a DPAPI CurrentUser-protected endpoint credential file under the dedicated worker identity, with a service-account/SYSTEM DACL. The worker passes only that file path to a collector and refuses to start collection when the opt-in flag is set without a valid file. It rejects credential override parameters and credential fields in remote job specs before launching PowerShell, without echoing supplied values. The WinSW default remains EP_POWERSHELL_EXECUTION_ENABLED=false.
 
-Windows worker command, run from `worker-runtime/`:
+This local file path does not complete the protected credential lifecycle: backend-scoped authorization and per-job isolation, durable credential access auditing, and a reviewed rotation/revocation workflow are still missing. The guardrails prevent credential values in job specs or process arguments; they do not provide backend credential delivery. Do not treat this partial local provisioner as production acceptance. Endpoint collection remains disabled.
 
-```text
-mvn -B clean verify "-Duser.timezone=UTC"
-```
+### Focused checks
 
-- Exit code 0; `BUILD SUCCESS`; 48.9s.
-- 107 tests; 0 failures, 0 errors, 1 skip. `DpapiSecretProtectorTest` skips its non-Windows branch; Windows DPAPI and PowerShell execution tests ran on this Windows host.
-- Shaded worker runtime JAR packaged. Maven Shade still reports expected duplicate metadata/module-info resource warnings; no test/build failure resulted.
-- Fixed an asynchronous test race by waiting for the worker handler to leave its busy state after result handoff; runtime behavior was unchanged.
+- Backend SystemHealthServiceTest and JobSpecFactoryTest: 15 passed, no failures or skips.
+- Worker JobSpecParserTest, PowerShellExecutionConfigTest and PowerShellExecutorWindowsTest: 18 passed, no failures or skips, including credential field/argument rejection before process launch.
+- Frontend System Health and API tests: 2 files, 13 tests passed.
+- PowerShell scripts/WinRmSecurity.Tests.ps1: passed. Its DPAPI round-trip was skipped because the current process profile is unavailable.
 
-Frontend commands, run from `frontend/`:
+### Full local checks
 
-- `npm run lint` — exit 0.
-- `npm run typecheck` — exit 0.
-- `npm run test` — 6 files and 30 tests passed.
-- `npm run build` — exit 0; Next.js production build generated 19 routes.
-- Added `npm run test:integration`, which uses the real frontend API client against the packaged backend: login/token, dashboard summary, paged endpoints, and admin users. Local live run passed 1/1 test against disposable PostgreSQL and backend.
+- Backend mvn -B clean verify -Duser.timezone=UTC: 450 tests, 0 assertion failures, 27 errors. All 27 errors came from Testcontainers classes because this environment has no usable Docker daemon. Non-container tests passed. This suite is not green.
+- Worker mvn -B clean verify -Duser.timezone=UTC: 120 tests; 1 failure, 1 error, 4 skipped. The user profile was unavailable for DPAPI, and a PowerShell real-agent contract test got a sanitized failed collection payload on this host. Three skips are live WinRM cases. This suite is not green; no test was weakened to turn the failed agent payload into a pass.
+- Worker mvn -B package -DskipTests: BUILD SUCCESS. Maven Shade replaced the original artifact successfully; the reported replacement failure was not reproduced.
+- Frontend npm ci --prefer-offline: exit 0, with a dependency engine warning because local Node is 20.18 while a package requires 20.19+/22.13+.
+- Frontend lint: exit 0, three existing React Hooks warnings. Typecheck: exit 0. Tests: 12 files, 56 passed. Production build: exit 0, 19 routes generated.
+- Docker image build could not run: the Docker engine pipe was unavailable. No service, live endpoint, or AWS environment was used.
 
-The CI backend job now starts the packaged application against its PostgreSQL service and runs this API integration check. GitHub Actions for this new branch have not run yet. The frontend CI job uses Node 22; local frontend checks passed with the installed Node runtime, which emitted a Node engine warning for one dependency.
+## Outstanding release gates
 
-## Operational and security limits
-
-- Production must supply unique JWT, admin, database, and (if enabled) ISE credentials through an approved secret store. Configure the deployment TLS certificate/trust chain and review database migrations before release.
-- ISE TLS certificate validation is mandatory; disabling verification fails startup. A configured truststore is supported, with JVM default trust otherwise. Secure XML parsing rejects DTDs and external entities. No live ISE system, production CA chain, hostname, or deployed ISE version was tested.
-- Worker/IP rate buckets are local to each backend replica. A production gateway still needs a shared ingress ceiling and correct client-IP trust configuration. Confirm request-size limits at the deployed proxy.
-- Backend-to-Windows worker enrollment, heartbeat, lease renewal/fencing, receipt replay, revocation, and recovery still need acceptance against the selected Linux deployment. Windows service installation/upgrade and DPAPI persistence across a real SCM restart remain host-specific acceptance.
-- Remote PowerShell collection must remain disabled until protected endpoint credential delivery, rotation, audit, and isolation are implemented and accepted. Do not put endpoint credentials in job arguments or service XML.
-- No paid AWS infrastructure was provisioned. Terraform remains subject to extraction into its own repository. Production networking, workload IAM, state bootstrap, database backup/restore, monitoring, alerting, and incident procedures require environment-specific review.
-
-## Release gates
-
-1. Test the deployed ISE certificate chain/hostname with approved trust material and the target ISE version.
-2. Perform authenticated Windows-worker to Linux-backend acceptance for enrollment, heartbeat, lease/fencing, retry, revocation, and crash recovery.
-3. Complete and test secure endpoint credential delivery before enabling remote PowerShell collection.
-4. Approve deployment secret provisioning, gateway ingress/client-IP policy, state bootstrap, network egress, database backup/restore, and monitoring.
+1. Run the backend suite and image builds with a working Docker daemon and PostgreSQL/Testcontainers.
+2. Run the worker suite under a Windows service account with a loaded profile, then prove DPAPI decryption after a genuine SCM stop/start.
+3. Complete backend-authorized, isolated endpoint credential delivery, durable access auditing, rotation and revocation; verify no credential content reaches job/API payloads, logs, service XML, command lines, or plaintext configuration.
+4. Validate certificate-checked WinRM HTTPS against an authorized disposable endpoint, including invalid CA/name rejection and result delivery/replay.
+5. Complete deployment-specific secret, TLS, database backup/restore, monitoring, and recovery review. Do not enable endpoint collection before the credential and WinRM gates pass.
