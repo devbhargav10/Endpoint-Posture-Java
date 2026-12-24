@@ -96,7 +96,7 @@ public class SimulatedAgentRunner implements AgentRunner {
         UUID jobId = jobId(args);
 
         if (posture) {
-            int i = SimIdentity.indexFromIp(
+            int i = SimIdentity.indexFromTarget(
                     args.get(args.indexOf("-ComputerName") + 1)
             );
 
@@ -107,7 +107,7 @@ public class SimulatedAgentRunner implements AgentRunner {
         }
 
         if (hw) {
-            int i = SimIdentity.indexFromIp(
+            int i = SimIdentity.indexFromTarget(
                     args.get(args.indexOf("-ComputerName") + 1)
             );
 

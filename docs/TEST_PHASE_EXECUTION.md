@@ -2,6 +2,36 @@
 
 This procedure validates endpoint collection and application behavior without Cisco ISE, AWS infrastructure, or production credentials. Keep `EP_POWERSHELL_EXECUTION_ENABLED=false` until the controlled checks below pass. Do not enable ISE feeds or remediation.
 
+## Repeatable local test model
+
+The repository-root `docker-compose.test-model.yml` starts a dedicated PostgreSQL volume, the backend with the `sim` profile, and the frontend. It does not use Cisco ISE, the 50,000-row SQL seed, AWS, or real endpoint credentials. Flyway initializes the database and the simulator's session watcher discovers a small set of `SIM-*` endpoints. Posture goes through `PostureIngestService`; hardware reports go through `HardwareHealthService`. The dashboard reads that persisted evidence.
+
+Prerequisites are Docker Desktop with Compose v2, Windows PowerShell 5.1 or PowerShell 7, and enough disk space for the first image build. From the repository root:
+
+```powershell
+.\scripts\test-model\Start-TestModel.ps1
+.\scripts\test-model\Invoke-TestModelDemo.ps1
+```
+
+Startup prompts for a local database password and the local `admin` password without echoing either. Reuse both values while the database volume exists. The script generates a temporary JWT signing secret and removes all three values from its process environment after Compose starts. It waits for `/actuator/health` and prints the frontend URL. The first start builds the backend and frontend images and pulls base images.
+
+The demo logs in through the application API, waits for a simulator-discovered endpoint, enqueues posture and hardware jobs through the authenticated job API, and verifies the resulting assessment and hardware report through their read APIs. Open `http://localhost:13000` to view the same records in the dashboard. It then runs focused failure/retry and duplicate-guard backend tests and SQLite outbox/dispatcher tests. These automated cases use the actual application services, PostgreSQL Testcontainers, SQLite, and local test HTTP endpoints. They exercise process-store reopen and lost-ack replay; they do not claim SCM service restart under the dedicated Windows identity.
+
+Keep the database between runs with:
+
+```powershell
+.\scripts\test-model\Stop-TestModel.ps1
+.\scripts\test-model\Start-TestModel.ps1
+```
+
+To recreate only this synthetic database, run `scripts\test-model\Reset-TestModel.ps1` and type `RESET TEST MODEL` when prompted. It removes the named volume for the fixed `endpoint-posture-test-model` Compose project only. This reset removes simulator data from that project and leaves other Compose projects and local PostgreSQL databases untouched. For diagnostics, use:
+
+```powershell
+docker compose -p endpoint-posture-test-model -f docker-compose.test-model.yml ps
+docker compose -p endpoint-posture-test-model -f docker-compose.test-model.yml logs --tail 100 backend postgres frontend
+```
+
+Simulator provenance is visible in `SIM-*` hostnames and `SimCorp` hardware. The external Windows worker remains a separate path described below; its observations must not be labelled simulated. No service-account, WMI, DPAPI, or installed-service acceptance is inferred from the simulator or the SQLite test HTTP server.
 ## Test paths
 
 ### Built-in simulator
@@ -85,11 +115,13 @@ mvn -o -f worker-runtime/pom.xml test
 
 Use a Docker-capable environment for backend tests annotated with Testcontainers. The PostgreSQL guard integration tests use the migrated schema to check duplicate posture/hardware evidence, retry after failed writes, transaction rollback, and concurrent dispatch serialization. The backend CI uses `-Duser.timezone=UTC`; on the local Windows host, PostgreSQL rejected the JVM default `Asia/Calcutta`, so use a valid PostgreSQL timezone such as UTC. Windows PowerShell process execution and DPAPI acceptance require a Windows worker under the intended service identity; mocked and cross-platform tests are not that evidence. Frontend checks are documented in `frontend/package.json` and should be run with the local supported Node toolchain.
 
-On 2026-12-24, the focused worker tests reproduced both prior failures. `PowerShellRealAgentWindowsTest.realAgentsExecuteOutputOnlyAndPreserveCompletePayload` failed on the local posture script. Running its first required WMI query separately as the current test identity produced `Microsoft.Management.Infrastructure.CimException: Access denied`, HRESULT `0x80041003`, for `root\cimv2:Win32_OperatingSystem`. The test process is `LAPTOP-BFDU4UU2\codexsandboxoffline`, not the documented `COMPUTERNAME\svc-posture-worker`; this is an environment permission failure, not evidence of a collector regression. The production script intentionally avoids exposing raw CIM exception details in its result envelope. `DpapiSecretProtectorTest.roundTripsThroughRealDpapi` failed with DPAPI's exact message that the current thread user context has no loaded profile. This sandbox does not provide a valid profile-loaded service-token context. Do not bypass either restriction or weaken DPAPI. The full worker suite ran 122 tests: 1 failure, 1 error, 4 skipped; 116 passed. The focused simulator command ran 14 tests: 10 simulator unit tests and 4 PostgreSQL guard tests; all 14 passed.
+On 2026-12-24, the full backend suite passed 616 tests with 0 failures, 0 errors and 0 skipped, using Testcontainers with PostgreSQL 16 and `-Duser.timezone=UTC`. The simulator-specific demo then passed 15 tests (including the new target-name regression and PostgreSQL duplicate/retry guards), and the worker SQLite handoff/dispatcher suite passed 23 tests. The live model started through `scripts/test-model/Start-TestModel.ps1`; Flyway initialized its isolated database, the backend health endpoint returned `UP`, and the frontend returned HTTP 200. `Invoke-TestModelDemo.ps1` discovered a synthetic `SIM-*` endpoint, completed posture and hardware jobs, and verified persisted posture checks and `SimCorp` hardware evidence through the authenticated APIs.
 
-The Docker-backed backend suite was rerun on 2026-12-24 with the PostgreSQL-compatible timezone: 615 passed, 0 failed, 0 errors, 0 skipped. Testcontainers connected to Docker Desktop, started disposable PostgreSQL containers, and cleaned them up. The four PostgreSQL guard integration tests passed, including concurrent duplicate dispatch.
+The worker suite was run on this Windows host on 2026-12-24: 122 tests, 116 passed, 1 failed, 1 errored and 4 skipped. `PowerShellRealAgentWindowsTest.realAgentsExecuteOutputOnlyAndPreserveCompletePayload` failed because the real local posture collector received access denied and returned its intentionally redacted `FAILED` envelope. `DpapiSecretProtectorTest.roundTripsThroughRealDpapi` errored because DPAPI reported the current thread user context had no loaded profile. The 4 skipped tests are live WinRM/remote endpoint checks and a non-Windows-only case. The actual identity was `LAPTOP-BFDU4UU2\CodexSandboxOffline`; `svc-posture-worker` and the `EndpointPostureWorker` service are absent. Direct probes of both `root\cimv2` and `root\StandardCimv2` were denied. A real collection, service restart, service-profile DPAPI continuity and cross-identity decryption rejection remain unverified. Do not bypass these restrictions or weaken DPAPI/WMI controls.
 
-For Windows acceptance, log on with a profile-enabled shell as the exact worker service identity and run the following from the repository root. The identity must have the reviewed local WMI permissions above, and the DPAPI test must execute under that same identity with its profile loaded:
+The Docker-backed backend suite was rerun on 2026-12-24 with the PostgreSQL-compatible timezone: 616 passed, 0 failed, 0 errors, 0 skipped. Testcontainers connected to Docker Desktop, started disposable PostgreSQL containers, and cleaned them up. The four PostgreSQL guard integration tests passed, including concurrent duplicate dispatch.
+
+For Windows acceptance, the host administrator must first create the dedicated non-administrator `svc-posture-worker` account and install the service with the documented ACLs and a loaded profile. Log on with a profile-enabled shell as that exact identity and run the following from the repository root. The identity must have the reviewed local WMI permissions above, and the DPAPI test must execute under that same identity with its profile loaded:
 
 ```powershell
 $env:MAVEN_OPTS = '-Duser.home=C:\Users\<service-profile>'

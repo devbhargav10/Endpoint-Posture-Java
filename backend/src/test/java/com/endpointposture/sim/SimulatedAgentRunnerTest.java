@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -100,6 +101,8 @@ class SimulatedAgentRunnerTest {
                 .run(context -> {
                     assertFalse(context.getBeansOfType(LocalProcessAgentRunner.class).containsKey("localProcessAgentRunner"));
                     assertInstanceOf(SimulatedAgentRunner.class, context.getBean(AgentRunner.class));
+                    assertDoesNotThrow(() -> assertEquals("../scripts/posture_agent.ps1",
+                            context.getBean(AgentRunner.class).resolveScript("../scripts/posture_agent.ps1")));
                 });
     }
 
