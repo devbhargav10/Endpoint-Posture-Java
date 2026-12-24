@@ -27,6 +27,26 @@ vi.mock("@/lib/api", () => ({ api: new Proxy({}, { get: (_target, key: string) =
 afterEach(cleanup);
 
 describe("endpoint detail history paging", () => {
+  it("distinguishes a backend load error from a missing endpoint and lets the user retry", async () => {
+    mocks.api.getEndpoint.mockRejectedValueOnce(new Error("Backend unavailable"));
+    render(<EndpointDetailPage />);
+
+    expect(await screen.findByText("Endpoint Data Unavailable")).toBeTruthy();
+    expect(screen.getByText("Backend unavailable")).toBeTruthy();
+    expect(screen.queryByText("Endpoint Not Found")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("endpoint-a")).toBeTruthy();
+  });
+
+  it("shows the not-found state only for an API 404", async () => {
+    mocks.api.getEndpoint.mockRejectedValueOnce(Object.assign(new Error("Not found"), { status: 404 }));
+    render(<EndpointDetailPage />);
+
+    expect(await screen.findByText("Endpoint Not Found")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  });
+
   it("navigates history pages and shows an empty result state", async () => {
     mocks.api.sessionsHistoryPage.mockImplementation((_id: string, page: number) => Promise.resolve(page === 0
       ? { items: [{ id: "session-a", eventType: "CONNECTED", eventAt: "2026-11-01T00:00:00Z", ipAddress: null }], total: 26, page, size: 25 }
