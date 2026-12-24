@@ -120,7 +120,7 @@ export default function SystemHealthPage() {
         <div>
           <h1 className="text-xl font-bold tracking-tight text-ink">System Health</h1>
           <p className="mt-1 text-xs text-muted">
-            Database, Cisco ISE polling, the job queue and the worker pool. Refreshes every 10 seconds.
+            Database, configured ISE session source, job queue and workers. Simulator status is synthetic.
           </p>
         </div>
         <button
@@ -172,14 +172,14 @@ export default function SystemHealthPage() {
               caption={health.database.error ?? undefined}
             />
             <Tile
-              title="Cisco ISE poll"
+              title="Configured ISE session source"
               icon={Radio}
               ok={health.ise.reachable}
-              value={health.ise.reachable ? "Polling" : "Unreachable"}
+              value={health.ise.reachable ? "Reachable" : "Unreachable"}
               caption={
                 health.ise.reachable
-                  ? `Last success ${when(health.ise.lastSuccessAt)}`
-                  : `${health.ise.lastError ?? "No detail"} (last success ${when(health.ise.lastSuccessAt)})`
+                  ? `Last success ${when(health.ise.lastSuccessAt)} · Simulator sessions are synthetic; this does not confirm a live Cisco ISE connection.`
+                  : `${health.ise.lastError ?? "No detail"} (last success ${when(health.ise.lastSuccessAt)}). Simulator status is synthetic.`
               }
             />
             <Tile

@@ -71,7 +71,7 @@ The stop script refuses an unexpected service identity and does not force-kill a
 | Ingestion | PowerShell JSON contract through worker result flow and authenticated backend ingestion | Same application job lifecycle; posture uses `PostureIngestService`, hardware calls `HardwareHealthService` directly |
 | Provenance | Real observations from the named test instance, with collection timestamps and worker/job evidence | Synthetic values marked by SIM identity and hardware `rawReport.sim`; never report as real endpoint observations |
 
-Simulator unit coverage verifies the production posture ingestion and hardware health service calls, synthetic identity and report marker, a failed attempt followed by a successful retry, rejection of unsupported agent types, and profile selection that excludes the local PowerShell process runner. Hardware simulation calls the production service directly; it does not exercise the PowerShell JSON transport/parser. Simulator jobs still enter through normal authenticated job APIs and job authorization/audit handling; the simulator runner itself does not replace those API checks. The external worker path is required to validate worker authentication, lease fencing and durable delivery. Both paths should be compared through the same UI/API reads and access controls, while preserving their provenance differences.
+Simulator unit coverage verifies the production posture ingestion and hardware health service calls, synthetic identity and report marker, a failed attempt followed by a successful retry, rejection of unsupported agent types, and profile selection that excludes the local PowerShell process runner. Successful duplicate simulator execution is guarded by a transaction-scoped lock on the job row and a check for existing successful posture inventory or hardware evidence; prior failed evidence does not block a retry. Hardware simulation calls the production service directly; it does not exercise the PowerShell JSON transport/parser. Simulator jobs still enter through normal authenticated job APIs and job authorization/audit handling; the simulator runner itself does not replace those API checks. The external worker path is required to validate worker authentication, lease fencing and durable delivery. Both paths should be compared through the same UI/API reads and access controls, while preserving their provenance differences.
 
 ## Automated checks
 
@@ -85,7 +85,7 @@ mvn -o -f worker-runtime/pom.xml test
 
 Use a Docker-capable environment for backend tests annotated with Testcontainers. Windows PowerShell process execution and DPAPI acceptance require a Windows worker under the intended service identity; mocked and cross-platform tests are not that evidence. Frontend checks are documented in `frontend/package.json` and should be run with the local supported Node toolchain.
 
-On 2026-12-24, the focused worker tests reproduced both prior failures. `PowerShellRealAgentWindowsTest.realAgentsExecuteOutputOnlyAndPreserveCompletePayload` failed on the local posture script. Running its first required WMI query separately as the current test identity produced `Microsoft.Management.Infrastructure.CimException: Access denied`, HRESULT `0x80041003`, for `root\cimv2:Win32_OperatingSystem`. The test process is `LAPTOP-BFDU4UU2\codexsandboxoffline`, not the documented `COMPUTERNAME\svc-posture-worker`; this is an environment permission failure, not evidence of a collector regression. The production script intentionally avoids exposing raw CIM exception details in its result envelope. `DpapiSecretProtectorTest.roundTripsThroughRealDpapi` failed with DPAPI's exact message that the current thread user context has no loaded profile. This sandbox does not provide a valid profile-loaded service-token context. Do not bypass either restriction or weaken DPAPI. The full worker suite ran 122 tests: 1 failure, 1 error, 4 skipped; 116 passed. The focused simulator suite now passes 8 tests.
+On 2026-12-24, the focused worker tests reproduced both prior failures. `PowerShellRealAgentWindowsTest.realAgentsExecuteOutputOnlyAndPreserveCompletePayload` failed on the local posture script. Running its first required WMI query separately as the current test identity produced `Microsoft.Management.Infrastructure.CimException: Access denied`, HRESULT `0x80041003`, for `root\cimv2:Win32_OperatingSystem`. The test process is `LAPTOP-BFDU4UU2\codexsandboxoffline`, not the documented `COMPUTERNAME\svc-posture-worker`; this is an environment permission failure, not evidence of a collector regression. The production script intentionally avoids exposing raw CIM exception details in its result envelope. `DpapiSecretProtectorTest.roundTripsThroughRealDpapi` failed with DPAPI's exact message that the current thread user context has no loaded profile. This sandbox does not provide a valid profile-loaded service-token context. Do not bypass either restriction or weaken DPAPI. The full worker suite ran 122 tests: 1 failure, 1 error, 4 skipped; 116 passed. The focused simulator suite now passes 10 tests, including duplicate-success suppression at the result guard.
 
 For Windows acceptance, log on with a profile-enabled shell as the exact worker service identity and run the following from the repository root. The identity must have the reviewed local WMI permissions above, and the DPAPI test must execute under that same identity with its profile loaded:
 
@@ -95,6 +95,18 @@ mvn -o -f worker-runtime/pom.xml '-Dtest=PowerShellRealAgentWindowsTest,DpapiSec
 ```
 
 Record the account, profile-loaded state, WMI namespace permissions and complete focused test summary. This acceptance is still pending on a genuine Windows worker account. Do not classify the current sandbox run as Windows service acceptance.
+
+Use this preflight in that profile-enabled shell before running Maven. It checks the account and loaded user hive, then exercises the two namespaces used by the local posture collector. A failure is an acceptance blocker; do not work around it by granting broad administrator rights.
+
+```powershell
+$expectedIdentity = "$env:COMPUTERNAME\svc-posture-worker"
+$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+if ($identity.Name -ine $expectedIdentity) { throw "Expected $expectedIdentity; running as $($identity.Name)." }
+if (-not (Test-Path "Registry::HKEY_USERS\$($identity.User.Value)")) { throw 'The service account profile hive is not loaded.' }
+Get-CimInstance Win32_OperatingSystem -ErrorAction Stop | Select-Object Caption, CSName
+Get-CimInstance -Namespace ROOT\StandardCimv2 -ClassName MSFT_NetFirewallProfile -ErrorAction Stop |
+  Select-Object Name, Enabled
+```
 
 ## Known boundaries
 
