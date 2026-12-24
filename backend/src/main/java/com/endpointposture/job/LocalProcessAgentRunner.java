@@ -1,10 +1,13 @@
 package com.endpointposture.job;
 
 import org.springframework.stereotype.Component;
+import org.springframework.context.annotation.Profile;
 
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -13,8 +16,20 @@ import java.util.concurrent.TimeUnit;
  * full pipe, and the process is killed if it exceeds the timeout.
  */
 @Component
+@Profile("!sim")
 public class LocalProcessAgentRunner implements AgentRunner {
 
+    @Override
+    public String resolveScript(String configured) throws IOException {
+        if (configured == null || configured.isBlank()) {
+            throw new IOException("Agent script path is not configured");
+        }
+        Path path = Path.of(configured).toAbsolutePath().normalize();
+        if (!Files.isRegularFile(path)) {
+            throw new IOException("Agent script not found: " + path);
+        }
+        return path.toString();
+    }
     @Override
     public AgentRunResult run(AgentCommand command) throws IOException, InterruptedException {
         ProcessBuilder pb = new ProcessBuilder(command.command()).redirectErrorStream(true);

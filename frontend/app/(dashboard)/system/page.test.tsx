@@ -59,6 +59,15 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("System Health worker management", () => {
+  it("does not label simulator reachability as an active live ISE poll", async () => {
+    render(<SystemHealthPage />);
+
+    expect(await screen.findByText("Configured ISE session source")).toBeTruthy();
+    expect(screen.getAllByText("Reachable")).toHaveLength(2);
+    expect(screen.getByText(/Simulator sessions are synthetic; this does not confirm a live Cisco ISE connection/)).toBeTruthy();
+    expect(screen.queryByText("Polling")).toBeNull();
+  });
+
   it("issues and displays the single-use enrollment token only after the admin action", async () => {
     render(<SystemHealthPage />);
     expect(await screen.findByText("windows-worker-01")).toBeTruthy();

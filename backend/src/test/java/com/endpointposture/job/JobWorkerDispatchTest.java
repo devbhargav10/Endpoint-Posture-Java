@@ -59,6 +59,7 @@ class JobWorkerDispatchTest {
         JobOutcomeService outcomes = new JobOutcomeService(jobService, assessmentService,
                 hardwareService, diagnosticService, securityService);
         JobSpecFactory factory = new JobSpecFactory(posture, hardware, diagnostic, security, policyService);
+        when(runner.resolveScript(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
         worker = new JobWorker(jobService, outcomes, factory, posture, hardware, diagnostic,
                 security, runner, new ObjectMapper());
 

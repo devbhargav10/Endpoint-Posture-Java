@@ -4,6 +4,7 @@ import com.endpointposture.hardware.HardwareHealthService;
 import com.endpointposture.job.AgentCommand;
 import com.endpointposture.job.AgentRunResult;
 import com.endpointposture.job.AgentRunner;
+import com.endpointposture.job.JobType;
 import com.endpointposture.posture.AssessmentStatus;
 import com.endpointposture.posture.PostureIngestService;
 import com.endpointposture.posture.dto.CheckInput;
@@ -15,6 +16,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.util.UUID;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +40,7 @@ public class SimulatedAgentRunner implements AgentRunner {
     private final PostureIngestService ingest;
     private final HardwareHealthService hardware;
     private final JdbcTemplate jdbc;
+    private final SimulatedJobResultGuard resultGuard;
     private final int jobSeconds;
     private final int failurePercent;
 
@@ -45,12 +48,14 @@ public class SimulatedAgentRunner implements AgentRunner {
             PostureIngestService ingest,
             HardwareHealthService hardware,
             JdbcTemplate jdbc,
+            SimulatedJobResultGuard resultGuard,
             @Value("${app.sim.job-seconds:20}") int jobSeconds,
             @Value("${app.sim.failure-percent:2}") int failurePercent) {
 
         this.ingest = ingest;
         this.hardware = hardware;
         this.jdbc = jdbc;
+        this.resultGuard = resultGuard;
         this.jobSeconds = jobSeconds;
         this.failurePercent = failurePercent;
     }
@@ -77,28 +82,32 @@ public class SimulatedAgentRunner implements AgentRunner {
 
         boolean posture = args.stream()
                 .anyMatch(a -> a.endsWith("posture_agent.ps1"));
-
-        if (posture) {
-            int i = SimIdentity.indexFromIp(
-                    args.get(args.indexOf("-ComputerName") + 1)
-            );
-
-            ingest.ingest(
-                    syntheticReport(
-                            i,
-                            args.contains("-JobId")
-                                    ? args.get(args.indexOf("-JobId") + 1)
-                                    : null,
-                            rnd
-                    )
-            );
-        }
-
         boolean hw = args.stream()
                 .anyMatch(a -> a.endsWith("hardware_health_agent.ps1"));
 
+        if (!posture && !hw) {
+            return new AgentRunResult(
+                    1,
+                    false,
+                    "RESULT_JSON:{\"submitted\":false,\"detail\":\"unsupported simulated agent\"}\n"
+            );
+        }
+
+        UUID jobId = jobId(args);
+
+        if (posture) {
+            int i = SimIdentity.indexFromTarget(
+                    args.get(args.indexOf("-ComputerName") + 1)
+            );
+
+            Runnable record = () -> ingest.ingest(syntheticReport(i,
+                    jobId == null ? null : jobId.toString(), rnd));
+            if (jobId == null) record.run();
+            else resultGuard.runOnce(jobId, JobType.POSTURE_CHECK, record);
+        }
+
         if (hw) {
-            int i = SimIdentity.indexFromIp(
+            int i = SimIdentity.indexFromTarget(
                     args.get(args.indexOf("-ComputerName") + 1)
             );
 
@@ -108,13 +117,9 @@ public class SimulatedAgentRunner implements AgentRunner {
                     SimIdentity.mac(i)
             );
 
-            hardware.recordReport(
+            Runnable record = () -> hardware.recordReport(
                     endpointId,
-                    args.contains("-JobId")
-                            ? java.util.UUID.fromString(
-                                    args.get(args.indexOf("-JobId") + 1)
-                            )
-                            : null,
+                    jobId,
                     "SimCorp",
                     "Sim Laptop",
                     "SIM-SN-" + i,
@@ -138,6 +143,8 @@ public class SimulatedAgentRunner implements AgentRunner {
                             )
                     )
             );
+            if (jobId == null) record.run();
+            else resultGuard.runOnce(jobId, JobType.HARDWARE_CHECK, record);
         }
 
         return new AgentRunResult(
@@ -145,6 +152,11 @@ public class SimulatedAgentRunner implements AgentRunner {
                 false,
                 "RESULT_JSON:{\"submitted\":true}\n"
         );
+    }
+
+    private static UUID jobId(List<String> args) {
+        int index = args.indexOf("-JobId");
+        return index >= 0 && index + 1 < args.size() ? UUID.fromString(args.get(index + 1)) : null;
     }
 
     private PostureReportRequest syntheticReport(
