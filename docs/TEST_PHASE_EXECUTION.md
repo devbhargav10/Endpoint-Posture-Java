@@ -13,7 +13,7 @@ Prerequisites are Docker Desktop with Compose v2, Windows PowerShell 5.1 or Powe
 .\scripts\test-model\Invoke-TestModelDemo.ps1
 ```
 
-Startup prompts for a local database password and the local `admin` password without echoing either. Reuse both values while the database volume exists. The script generates a temporary JWT signing secret and removes all three values from its process environment after Compose starts. It waits for `/actuator/health` and prints the frontend URL. The first start builds the backend and frontend images and pulls base images.
+Startup prompts for a local database password and the local `admin` password without echoing either. Reuse both values while the database volume exists. The script generates separate temporary JWT and posture API keys, then removes all four secret values from its process environment after Compose starts. It waits for `/actuator/health` and prints the frontend URL. The first start builds the backend and frontend images and pulls base images.
 
 The demo logs in through the application API, waits for a simulator-discovered endpoint, enqueues posture and hardware jobs through the authenticated job API, and verifies the resulting assessment and hardware report through their read APIs. Open `http://localhost:13000` to view the same records in the dashboard. It then runs focused failure/retry and duplicate-guard backend tests and SQLite outbox/dispatcher tests. These automated cases use the actual application services, PostgreSQL Testcontainers, SQLite, and local test HTTP endpoints. They exercise process-store reopen and lost-ack replay; they do not claim SCM service restart under the dedicated Windows identity.
 
