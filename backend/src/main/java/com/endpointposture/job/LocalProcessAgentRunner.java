@@ -1,6 +1,7 @@
 package com.endpointposture.job;
 
 import org.springframework.stereotype.Component;
+import org.springframework.context.annotation.Profile;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -13,6 +14,7 @@ import java.util.concurrent.TimeUnit;
  * full pipe, and the process is killed if it exceeds the timeout.
  */
 @Component
+@Profile("!sim")
 public class LocalProcessAgentRunner implements AgentRunner {
 
     @Override

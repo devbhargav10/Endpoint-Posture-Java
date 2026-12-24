@@ -77,6 +77,16 @@ public class SimulatedAgentRunner implements AgentRunner {
 
         boolean posture = args.stream()
                 .anyMatch(a -> a.endsWith("posture_agent.ps1"));
+        boolean hw = args.stream()
+                .anyMatch(a -> a.endsWith("hardware_health_agent.ps1"));
+
+        if (!posture && !hw) {
+            return new AgentRunResult(
+                    1,
+                    false,
+                    "RESULT_JSON:{\"submitted\":false,\"detail\":\"unsupported simulated agent\"}\n"
+            );
+        }
 
         if (posture) {
             int i = SimIdentity.indexFromIp(
@@ -93,9 +103,6 @@ public class SimulatedAgentRunner implements AgentRunner {
                     )
             );
         }
-
-        boolean hw = args.stream()
-                .anyMatch(a -> a.endsWith("hardware_health_agent.ps1"));
 
         if (hw) {
             int i = SimIdentity.indexFromIp(
