@@ -75,23 +75,25 @@ Simulator unit coverage verifies the production posture ingestion and hardware h
 
 ## Automated checks
 
-Run focused simulator unit coverage and the existing worker suite from the repository root:
+Run focused simulator coverage (the PostgreSQL-backed guard test requires Docker) and the existing worker suite from the repository root:
 
 ```powershell
 $env:MAVEN_OPTS = '-Duser.home=C:\Users\<windows-user>'
-mvn -o -f backend/pom.xml -Dtest=SimIdentityTest,SimulatedAgentRunnerTest test
+mvn -o -f backend/pom.xml '-Duser.timezone=UTC' '-Dtest=SimIdentityTest,SimulatedAgentRunnerTest,SimulatedJobResultGuardTest,SimulatedJobResultGuardPostgresTest' test
 mvn -o -f worker-runtime/pom.xml test
 ```
 
-Use a Docker-capable environment for backend tests annotated with Testcontainers. Windows PowerShell process execution and DPAPI acceptance require a Windows worker under the intended service identity; mocked and cross-platform tests are not that evidence. Frontend checks are documented in `frontend/package.json` and should be run with the local supported Node toolchain.
+Use a Docker-capable environment for backend tests annotated with Testcontainers. The PostgreSQL guard integration tests use the migrated schema to check duplicate posture/hardware evidence, retry after failed writes, transaction rollback, and concurrent dispatch serialization. The backend CI uses `-Duser.timezone=UTC`; on the local Windows host, PostgreSQL rejected the JVM default `Asia/Calcutta`, so use a valid PostgreSQL timezone such as UTC. Windows PowerShell process execution and DPAPI acceptance require a Windows worker under the intended service identity; mocked and cross-platform tests are not that evidence. Frontend checks are documented in `frontend/package.json` and should be run with the local supported Node toolchain.
 
-On 2026-12-24, the focused worker tests reproduced both prior failures. `PowerShellRealAgentWindowsTest.realAgentsExecuteOutputOnlyAndPreserveCompletePayload` failed on the local posture script. Running its first required WMI query separately as the current test identity produced `Microsoft.Management.Infrastructure.CimException: Access denied`, HRESULT `0x80041003`, for `root\cimv2:Win32_OperatingSystem`. The test process is `LAPTOP-BFDU4UU2\codexsandboxoffline`, not the documented `COMPUTERNAME\svc-posture-worker`; this is an environment permission failure, not evidence of a collector regression. The production script intentionally avoids exposing raw CIM exception details in its result envelope. `DpapiSecretProtectorTest.roundTripsThroughRealDpapi` failed with DPAPI's exact message that the current thread user context has no loaded profile. This sandbox does not provide a valid profile-loaded service-token context. Do not bypass either restriction or weaken DPAPI. The full worker suite ran 122 tests: 1 failure, 1 error, 4 skipped; 116 passed. The focused simulator suite now passes 10 tests, including duplicate-success suppression at the result guard.
+On 2026-12-24, the focused worker tests reproduced both prior failures. `PowerShellRealAgentWindowsTest.realAgentsExecuteOutputOnlyAndPreserveCompletePayload` failed on the local posture script. Running its first required WMI query separately as the current test identity produced `Microsoft.Management.Infrastructure.CimException: Access denied`, HRESULT `0x80041003`, for `root\cimv2:Win32_OperatingSystem`. The test process is `LAPTOP-BFDU4UU2\codexsandboxoffline`, not the documented `COMPUTERNAME\svc-posture-worker`; this is an environment permission failure, not evidence of a collector regression. The production script intentionally avoids exposing raw CIM exception details in its result envelope. `DpapiSecretProtectorTest.roundTripsThroughRealDpapi` failed with DPAPI's exact message that the current thread user context has no loaded profile. This sandbox does not provide a valid profile-loaded service-token context. Do not bypass either restriction or weaken DPAPI. The full worker suite ran 122 tests: 1 failure, 1 error, 4 skipped; 116 passed. The focused simulator command ran 14 tests: 10 simulator unit tests and 4 PostgreSQL guard tests; all 14 passed.
+
+The Docker-backed backend suite was rerun on 2026-12-24 with the PostgreSQL-compatible timezone: 615 passed, 0 failed, 0 errors, 0 skipped. Testcontainers connected to Docker Desktop, started disposable PostgreSQL containers, and cleaned them up. The four PostgreSQL guard integration tests passed, including concurrent duplicate dispatch.
 
 For Windows acceptance, log on with a profile-enabled shell as the exact worker service identity and run the following from the repository root. The identity must have the reviewed local WMI permissions above, and the DPAPI test must execute under that same identity with its profile loaded:
 
 ```powershell
 $env:MAVEN_OPTS = '-Duser.home=C:\Users\<service-profile>'
-mvn -o -f worker-runtime/pom.xml '-Dtest=PowerShellRealAgentWindowsTest,DpapiSecretProtectorTest' test
+mvn -o -f worker-runtime/pom.xml '-Duser.timezone=UTC' '-Dtest=PowerShellRealAgentWindowsTest,DpapiSecretProtectorTest' test
 ```
 
 Record the account, profile-loaded state, WMI namespace permissions and complete focused test summary. This acceptance is still pending on a genuine Windows worker account. Do not classify the current sandbox run as Windows service acceptance.
