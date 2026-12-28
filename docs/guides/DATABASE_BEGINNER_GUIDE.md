@@ -302,4 +302,4 @@ The migration numbering has intentional gaps. Always use the actual file list as
 - [Project architecture](PROJECT_ARCHITECTURE.md)
 - [Backend beginner guide](BACKEND_BEGINNER_GUIDE.md)
 - [Frontend beginner guide](FRONTEND_BEGINNER_GUIDE.md)
-- [Terraform AWS foundation](../terraform/README.md)
+- [Endpoint-Posture-Terraform](https://github.com/devbhargav10/Endpoint-Posture-Terraform) - infrastructure source and validation.
