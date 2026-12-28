@@ -1,33 +1,52 @@
 # Endpoint Posture & Compliance Platform
 
-A dashboard and API for endpoint posture, Cisco ISE session visibility, and operator-approved ISE actions. Cisco ISE remains the enforcement authority; the platform does not automatically enforce from a collected result.
+A test-phase dashboard and API for endpoint visibility, posture assessment, and compliance evidence. The current focus is validating the application with synthetic data and an isolated Windows test-host workflow.
 
-## Architecture
+**Current status:** this project is in a controlled test phase. It is not currently connected to a live Cisco ISE deployment or deployed to AWS. Collection and analysis do not automatically enforce policy or remediate endpoints.
+
+## Current test architecture
 
 ```text
-Cisco ISE ──TLS──► Linux Spring Boot API ──► PostgreSQL 16
-                         ▲      ▲
-                         │      └── Next.js dashboard (via API routes)
-                         │ HTTPS, enrolled worker identity, leases and receipts
-                   Windows Java worker service
-                         │
-                         └── PowerShell collection remains disabled until secure
-                             endpoint-credential delivery is designed and accepted
+                  ┌─────────────────────────────┐
+                  │       Next.js dashboard     │
+                  └──────────────┬──────────────┘
+                                 │
+                                 ▼
+                  ┌─────────────────────────────┐
+                  │    Spring Boot API          │
+                  │    Java 21                  │
+                  └──────────────┬──────────────┘
+                                 │
+                                 ▼
+                         PostgreSQL 16
+                                 ▲
+                 ┌───────────────┴───────────────┐
+                 │                               │
+       Built-in simulator              Separate Windows test host
+       Spring `sim` profile            PowerShell collectors
+       synthetic measurements          Worker API + SQLite outbox
 ```
 
-The Linux backend profile does not launch `powershell.exe` or run the local worker pool. Windows workers are a separate Java 21 service using individually enrolled, revocable credentials and DPAPI-protected local state. Do not enable remote PowerShell collection: the endpoint credential delivery channel is not implemented.
+The simulator exercises the application's ingestion and assessment services without requiring a live endpoint or ISE connection. A separate Windows test host (potentially a dedicated Windows EC2 instance) is the environment for running PowerShell collectors during isolated testing. The Linux backend does not launch `powershell.exe`.
+
+The Windows worker runtime supports an HTTPS worker API and a durable SQLite result outbox. Automated PowerShell execution remains disabled by default (`EP_POWERSHELL_EXECUTION_ENABLED=false`). Do not enable it until the test endpoint permissions, credential provisioning, and collection contract have been reviewed and accepted.
+
+## Test paths
+
+1. **Built-in simulator:** activate the Spring `sim` profile. The simulated runner replaces the normal agent runner and submits synthetic posture and hardware measurements through the application's ingestion services.
+2. **Separate Windows test host:** use an isolated Windows machine to run the existing PowerShell collectors against approved test endpoints. The worker API and durable local outbox provide the result handoff path. Keep the execution opt-in disabled until the credential and endpoint-access prerequisites are satisfied.
+
+These are test methods. They do not represent a live Cisco ISE integration, production endpoint rollout, or AWS deployment.
 
 ## Components
 
-| Component | Stack | Current state |
+| Component | Stack | Current scope |
 | --- | --- | --- |
-| Backend | Java 21, Spring Boot 3.5, Spring Security/JWT, JPA, Flyway | Worker lifecycle, lease fencing, result receipts/retries, job recovery, bounded APIs, ISE TLS/XML hardening and durable ISE actions are integrated. Migrations validate through V32. |
-| Database | PostgreSQL 16 | Flyway applies 29 ordered migrations through V32 (V5–V7 are intentionally absent). |
-| Frontend | Next.js 16, React 19, TypeScript, Tailwind, Vitest | Dashboard, login, role-aware navigation and API client. Run lint, typecheck, tests and build as documented below. |
-| Worker | Windows Java 21 runtime | Separately packaged; service installation and real Windows SCM/DPAPI acceptance remain environment-specific. |
-| Infrastructure | Terraform, AWS provider 6.62 | VPC/subnet/security-group and private RDS foundation only. It does not create compute, ALB/TLS ingress, runner fleet, IAM workload roles, VPN/site routes, or monitoring. |
-
-Deployment: the application is deployed on AWS, configured manually through the AWS Console. Terraform currently covers only the network and database foundation; automating the rest is planned.
+| Backend | Java 21, Spring Boot 3.5, Spring Security/JWT, JPA, Flyway | API, posture and hardware ingestion, assessment, job and worker lifecycle, and operator-controlled action code. Live ISE connectivity is outside the current test phase. |
+| Database | PostgreSQL 16 | Flyway-managed schema and evidence storage. |
+| Frontend | Next.js 16, React 19, TypeScript, Tailwind, Vitest | Dashboard, login, role-aware navigation, and API client. |
+| Worker | Windows Java 21 runtime | Separately packaged worker with enrolled identity, DPAPI-protected local state, and durable SQLite result outbox. Automated PowerShell execution is opt-in and disabled by default. |
+| Infrastructure | Terraform, AWS provider 6.62 | Separate infrastructure project and future deployment foundation. No AWS deployment is active in the current test phase. |
 
 ## Run locally with Docker Compose
 
@@ -49,25 +68,27 @@ docker compose up --build -d
 
 Open the dashboard at `http://localhost:3000`, the backend at `http://localhost:8090`, and Adminer at `http://localhost:8081`. The Compose backend uses the `linux` Spring profile and runs database migrations on startup. The Windows worker is not started by Compose. `docker compose down` keeps the named database volume; do not use `-v` if you need to preserve local database data.
 
-For a Windows-hosted backend development profile, see `backend/README.md` and `Doc/BACKEND_BEGINNER_GUIDE.md`. Do not place real secrets in application YAML, shell history, Terraform examples, or Git.
+For a Windows-hosted backend development profile, see `backend/README.md` and `Doc/BACKEND_BEGINNER_GUIDE.md`. For the simulator implementation, see `backend/src/main/java/com/endpointposture/sim/SimulatedAgentRunner.java`. Do not place real secrets in application YAML, shell history, Terraform examples, or Git.
 
 ## Configuration
 
 | Variable | Purpose |
 | --- | --- |
-| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | PostgreSQL JDBC connection and application credentials. Compose uses service host `postgres`; local defaults are in `backend/src/main/resources/application.yml`. |
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | PostgreSQL JDBC connection and application credentials. Compose uses service host `postgres`. |
 | `JWT_SECRET` | Signing key for dashboard tokens; use a random value with at least 256 bits of entropy. |
 | `SEED_ADMIN_USER`, `SEED_ADMIN_PASSWORD` | Initial admin seed; use an environment-specific password and rotate after setup. |
 | `POSTURE_API_KEY` | Agent ingestion credential. Worker keys are enrolled and rotated individually through the admin API. |
-| `ISE_BASE_URL`, `ISE_USERNAME`, `ISE_PASSWORD` | Cisco ISE API settings. `ISE_VERIFY_TLS` defaults to `true`; provide the approved CA truststore through `ISE_TRUSTSTORE_PATH`, `ISE_TRUSTSTORE_PASSWORD`, and `ISE_TRUSTSTORE_TYPE`. |
-| `APP_SCHEDULING_ENABLED` | Background schedule switch; defaults to `true` outside the test configuration. |
-| `WORKER_AUTH_IP_*`, `WORKER_UNAUTH_IP_*`, `WORKER_RATE_*` | Per-backend-replica pre-authentication and worker rate limits. Apply additional shared limits at the production ingress. |
+| `EP_BACKEND_URL` | Backend origin for the separately run Windows worker. Non-loopback origins require HTTPS. |
+| `EP_POWERSHELL_EXECUTION_ENABLED` | Explicit opt-in for PowerShell collection. Keep `false` until endpoint permissions, credential provisioning, and test acceptance are complete. |
+| `ISE_BASE_URL`, `ISE_USERNAME`, `ISE_PASSWORD` | Reserved for future or separately authorized ISE integration testing. These settings do not mean a live ISE connection is active. |
 | `BACKEND_URL` | Frontend Docker build argument for Next.js API rewrites; Compose sets `http://backend:8090` on its private network. |
 
 ## Verification commands
 
+Run the backend tests with Docker available because PostgreSQL Testcontainers are part of the suite:
+
 ```powershell
-# Backend, including PostgreSQL Testcontainers; Docker must be available.
+# Backend
 cd backend
 mvn -B clean verify "-Duser.timezone=UTC"
 
@@ -83,28 +104,28 @@ npm run build
 cd ..\worker-runtime
 mvn -B clean verify "-Duser.timezone=UTC"
 
-# Terraform (Terraform 1.10+; validation only, no apply)
+# Terraform validation only. This does not deploy infrastructure.
 cd ..
 terraform fmt -check -recursive terraform
 terraform -chdir=terraform init -backend=false
 terraform -chdir=terraform validate
 ```
 
-GitHub Actions runs backend, Windows worker, frontend and Terraform checks. CI builds both Docker images; it does not publish them to a registry. No AWS resources are deployed by these checks.
+GitHub Actions runs backend, Windows worker, frontend, and Terraform checks. CI builds both Docker images; it does not publish them to a registry or deploy AWS resources. Check [Backend release readiness](Doc/BACKEND_RELEASE_READINESS.md) for the latest test evidence and environment-specific failures. A successful package build is not the same as a green full test suite or live acceptance.
 
-## Infrastructure and production acceptance
+## Future ISE and AWS work
 
-Terraform examples are placeholders, not deployment-approved account, CIDR, sizing or region values. The foundation creates a two-AZ VPC and private encrypted PostgreSQL RDS. It deliberately does not deploy compute or the network paths required for ISE and endpoint sites. Egress remains broad until destinations and VPC endpoints are decided. Terraform state requires a separately bootstrapped encrypted, access-restricted S3 backend. The API database user, application secrets, IAM roles, TLS edge and operations monitoring still need approved designs.
+Live Cisco ISE connectivity and AWS deployment are intentionally deferred while the application remains in the test phase. The separate [Endpoint-Posture-Terraform](https://github.com/devbhargav10/Endpoint-Posture-Terraform) repository documents the proposed Sydney (`ap-southeast-2`) infrastructure direction.
 
-Before production, validate the deployed ISE certificate chain and hostname, perform Windows SCM/DPAPI restart and worker result-retry acceptance, confirm ingress limits and observability, and define backup/restore and secret rotation. See `Doc/BACKEND_RELEASE_READINESS.md`, `deploy/WORKER-DEPLOYMENT.md`, `terraform/README.md`, `Doc/PRODUCTION_CHECKLIST.md`, and `Doc/PROJECT_ARCHITECTURE.md`.
+The repository contains deployment and production-readiness documentation for future use. Treat those documents as design and preparation material, not authorization to deploy. Do not run Terraform apply or the manual AWS deployment workflow until the project is explicitly moved out of the test phase and the required security, network, credential, backup, monitoring, and approval controls have been accepted.
 
 ## Documentation
 
 - `Doc/BACKEND_BEGINNER_GUIDE.md` — API/backend setup and behavior.
 - `Doc/DATABASE_BEGINNER_GUIDE.md` — schema and migrations.
 - `Doc/FRONTEND_BEGINNER_GUIDE.md` — dashboard setup and frontend structure.
-- `Doc/PROJECT_ARCHITECTURE.md` — system and trust boundaries.
-- `Doc/BACKEND_RELEASE_READINESS.md` — test evidence, limitations and acceptance gates.
-- `deploy/WORKER-DEPLOYMENT.md` — Windows service staging, identity, ACL, DPAPI and acceptance.
-- `terraform/README.md` — infrastructure scope, local validation and deployment prerequisites.
-For the protected, manual ECS application deployment workflow and required GitHub environment variables, see [deploy/AWS-ECS-DEPLOYMENT.md](deploy/AWS-ECS-DEPLOYMENT.md).
+- `Doc/PROJECT_ARCHITECTURE.md` — system components and trust boundaries.
+- `Doc/BACKEND_RELEASE_READINESS.md` — test evidence, limitations, and acceptance gates.
+- `deploy/WORKER-DEPLOYMENT.md` — Windows service staging, identity, ACL, DPAPI, and acceptance.
+- `terraform/README.md` — infrastructure scope, local validation, and future deployment prerequisites.
+- `deploy/AWS-ECS-DEPLOYMENT.md` — protected manual deployment reference for a future approved deployment.
