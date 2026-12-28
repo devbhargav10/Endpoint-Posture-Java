@@ -9,8 +9,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockMultipartFile;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -81,6 +83,36 @@ class WarrantyServiceTest {
     @Test
     void emptyFileHeaderIsRejected() {
         assertThrows(WarrantyParseException.class, () -> service.ingest(csv(""), "admin"));
+    }
+
+
+    @Test
+    void describeAllNormalizesDeduplicatesAndKeepsTheNewestRecordPerSerial() {
+        LocalDate today = LocalDate.now();
+        WarrantyRecord newestSn1 = WarrantyRecord.builder()
+                .serialNumber("sn1").expiresOn(today.plusDays(12)).uploadedBy("admin")
+                .uploadedAt(Instant.parse("2026-12-02T00:00:00Z")).build();
+        WarrantyRecord olderSn1 = WarrantyRecord.builder()
+                .serialNumber("SN1").expiresOn(today.minusDays(3)).uploadedBy("admin")
+                .uploadedAt(Instant.parse("2026-12-01T00:00:00Z")).build();
+        WarrantyRecord sn2 = WarrantyRecord.builder()
+                .serialNumber("SN2").expiresOn(today.plusDays(45)).uploadedBy("admin").build();
+        when(repo.findByNormalizedSerialNumberIn(List.of("SN1", "SN2")))
+                .thenReturn(List.of(newestSn1, olderSn1, sn2));
+
+        Map<String, WarrantyService.Info> result =
+                service.describeAll(List.of(" sn1 ", "SN1", "sn2", " "));
+
+        assertEquals(new WarrantyService.Info("EXPIRING_SOON", 12), result.get("SN1"));
+        assertEquals(new WarrantyService.Info("COVERED", 45), result.get("SN2"));
+        assertEquals(2, result.size());
+        verify(repo).findByNormalizedSerialNumberIn(List.of("SN1", "SN2"));
+    }
+
+    @Test
+    void describeAllSkipsTheRepositoryWhenNoUsableSerialsAreProvided() {
+        assertEquals(Map.of(), service.describeAll(List.of("", "   ")));
+        org.mockito.Mockito.verifyNoInteractions(repo);
     }
 
     @Test
