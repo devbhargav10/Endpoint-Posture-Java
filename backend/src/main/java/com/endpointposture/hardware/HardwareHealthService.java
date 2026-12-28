@@ -7,23 +7,29 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 /**
- * Reads and writes {@link HardwareHealthReport} + {@link HardwareRecommendation}.
- * Every run, failed or not, is stored (evidence first). The "latest" reads prefer
+ * Reads and writes {@link HardwareHealthReport} +
+ * {@link HardwareRecommendation}.
+ * Every run, failed or not, is stored (evidence first). The "latest" reads
+ * prefer
  * the newest successful run and attach a newer failure as a notice.
  *
- * <p>Warranty is recomputed from the warranty table at read time, because days
- * remaining changes every day; the stored value is only a fallback.</p>
+ * <p>
+ * Warranty is recomputed from the warranty table at read time, because days
+ * remaining changes every day; the stored value is only a fallback.
+ * </p>
  */
 @Service
 public class HardwareHealthService {
 
-    // Illustrative bands - not yet confirmed against real fleet data. Change here only.
+    // Illustrative bands - not yet confirmed against real fleet data. Change here
+    // only.
     private static final int HEALTHY_THRESHOLD = 85;
     private static final int WARNING_THRESHOLD = 70;
     private static final int DEGRADED_THRESHOLD = 50;
@@ -88,7 +94,7 @@ public class HardwareHealthService {
         UUID reportId = report.getId();
         healthRepository.updateEndpointLatest(endpointId, reportId, true, report.getCollectedAt());
         healthRepository.updateEndpointGood(endpointId, reportId, band.name(), overallScore,
-        batteryScore, report.getCollectedAt());
+                batteryScore, report.getCollectedAt());
         for (RecommendationInput r : recommendations) {
             if (r.area() == null || r.action() == null)
                 continue; // skip malformed entries silently
@@ -104,29 +110,31 @@ public class HardwareHealthService {
         return toResponse(report);
     }
 
-    /** Records a check that never produced a scoreable report: succeeded=false, scores null (never zero). */
-@Transactional
-public HardwareHealthResponse recordFailure(UUID endpointId, UUID jobId, String reason) {
-    String detail = reason == null ? "Unknown failure" : reason;
+    /**
+     * Records a check that never produced a scoreable report: succeeded=false,
+     * scores null (never zero).
+     */
+    @Transactional
+    public HardwareHealthResponse recordFailure(UUID endpointId, UUID jobId, String reason) {
+        String detail = reason == null ? "Unknown failure" : reason;
 
-    HardwareHealthReport report = HardwareHealthReport.builder()
-            .endpointId(endpointId)
-            .jobId(jobId)
-            .succeeded(false)
-            .errorMessage(detail)
-            .rawReport(Map.of("error", detail))
-            .collectedAt(Instant.now())
-            .build();
+        HardwareHealthReport report = HardwareHealthReport.builder()
+                .endpointId(endpointId)
+                .jobId(jobId)
+                .succeeded(false)
+                .errorMessage(detail)
+                .rawReport(Map.of("error", detail))
+                .collectedAt(Instant.now())
+                .build();
 
-    report = healthRepository.save(report);
-    healthRepository.updateEndpointLatest(endpointId, report.getId(), false, report.getCollectedAt());
-    return toResponse(report);
-}
+        report = healthRepository.save(report);
+        healthRepository.updateEndpointLatest(endpointId, report.getId(), false, report.getCollectedAt());
+        return toResponse(report);
+    }
 
     @Transactional(readOnly = true)
     public List<HardwareHealthResponse> getHistoryForEndpoint(UUID endpointId) {
-        return healthRepository.findByEndpointIdOrderByCollectedAtDescIdDesc(endpointId).stream()
-                .map(this::toResponse).toList();
+        return toResponses(healthRepository.findByEndpointIdOrderByCollectedAtDescIdDesc(endpointId), Map.of());
     }
 
     @Transactional(readOnly = true)
@@ -136,8 +144,9 @@ public HardwareHealthResponse recordFailure(UUID endpointId, UUID jobId, String 
 
     @Transactional(readOnly = true)
     public List<HardwareHealthResponse> getHistoryForEndpoint(UUID endpointId, int page, int size) {
-        return healthRepository.findByEndpointIdOrderByCollectedAtDescIdDesc(endpointId, ApiPaging.of(page, size))
-                .stream().map(this::toResponse).toList();
+        return toResponses(
+                healthRepository.findByEndpointIdOrderByCollectedAtDescIdDesc(endpointId, ApiPaging.of(page, size)),
+                Map.of());
     }
 
     @Transactional(readOnly = true)
@@ -161,16 +170,19 @@ public HardwareHealthResponse recordFailure(UUID endpointId, UUID jobId, String 
             lastGood.put(ok.getEndpointId(), ok);
         }
 
-        return healthRepository.findLatestPerEndpoint().stream()
-                .map(newest -> {
-                    if (newest.isSucceeded())
-                        return toResponse(newest);
-                    HardwareHealthReport good = lastGood.get(newest.getEndpointId());
-                    return good == null
-                            ? toResponse(newest)
-                            : toResponse(good, newest.getCollectedAt(), newest.getErrorMessage());
-                })
-                .toList();
+        List<HardwareHealthReport> newestRows = healthRepository.findLatestPerEndpoint();
+        List<HardwareHealthReport> displayRows = new ArrayList<>(newestRows.size());
+        Map<UUID, HardwareHealthReport> failedAttemptByDisplayedRow = new HashMap<>();
+        for (HardwareHealthReport newest : newestRows) {
+            if (!newest.isSucceeded() && lastGood.containsKey(newest.getEndpointId())) {
+                HardwareHealthReport good = lastGood.get(newest.getEndpointId());
+                displayRows.add(good);
+                failedAttemptByDisplayedRow.put(good.getId(), newest);
+            } else {
+                displayRows.add(newest);
+            }
+        }
+        return toResponses(displayRows, failedAttemptByDisplayedRow);
     }
 
     HardwareBand bandFor(int score) {
@@ -199,28 +211,50 @@ public HardwareHealthResponse recordFailure(UUID endpointId, UUID jobId, String 
 
     private HardwareHealthResponse toResponse(HardwareHealthReport r, Instant lastAttemptFailedAt,
             String lastAttemptError) {
-        List<HardwareHealthResponse.RecommendationDto> recs = recommendationRepository.findByHardwareHealthId(r.getId())
-                .stream()
-                .map(rec -> new HardwareHealthResponse.RecommendationDto(
-                        rec.getPriority().name(), rec.getArea(), rec.getAction()))
-                .toList();
+        return toResponses(List.of(r), lastAttemptFailedAt == null ? Map.of()
+                : Map.of(r.getId(),
+                        HardwareHealthReport.builder().collectedAt(lastAttemptFailedAt).errorMessage(lastAttemptError)
+                                .build()))
+                .get(0);
+    }
 
-        // Live warranty state beats the value stored at ingest time.
-        String warrantyStatus = r.getWarrantyStatus();
-        Integer warrantyDays = r.getWarrantyDaysRemaining();
-        WarrantyService.Info w = warrantyService.describe(r.getSerialNumber());
-        if (w != null) {
-            warrantyStatus = w.status();
-            warrantyDays = w.daysRemaining();
+    private List<HardwareHealthResponse> toResponses(List<HardwareHealthReport> reports,
+            Map<UUID, HardwareHealthReport> failedAttemptByDisplayedRow) {
+        if (reports.isEmpty())
+            return List.of();
+        List<UUID> ids = reports.stream().map(HardwareHealthReport::getId).distinct().toList();
+        Map<UUID, List<HardwareHealthResponse.RecommendationDto>> recommendations = new HashMap<>();
+        for (HardwareRecommendation recommendation : recommendationRepository.findByHardwareHealthIdIn(ids)) {
+            recommendations.computeIfAbsent(recommendation.getHardwareHealthId(), ignored -> new ArrayList<>())
+                    .add(new HardwareHealthResponse.RecommendationDto(recommendation.getPriority().name(),
+                            recommendation.getArea(), recommendation.getAction()));
         }
-
-        return new HardwareHealthResponse(
-                r.getId(), r.getEndpointId(), r.getJobId(),
-                r.getManufacturer(), r.getModel(), r.getSerialNumber(), r.getBiosVersion(),
-                r.getCpuScore(), r.getMemoryScore(), r.getStorageScore(), r.getBatteryScore(),
-                r.getOverallScore(), r.getOverallBand(),
-                r.getHardwareEventCount(), warrantyStatus, warrantyDays,
-                r.getCollectedAt(), r.isSucceeded(), r.getErrorMessage(),
-                lastAttemptFailedAt, lastAttemptError, recs);
+        Map<String, WarrantyService.Info> warranties;
+        if (reports.size() == 1) {
+            String serial = reports.get(0).getSerialNumber();
+            WarrantyService.Info single = warrantyService.describe(serial);
+            warranties = single == null ? Map.of() : Map.of(WarrantyService.normalizeSerial(serial), single);
+        } else {
+            Map<String, WarrantyService.Info> warrantyResults = warrantyService.describeAll(
+                    reports.stream().map(HardwareHealthReport::getSerialNumber).toList());
+            warranties = warrantyResults == null ? Map.of() : warrantyResults;
+        }
+        return reports.stream().map(report -> {
+            HardwareHealthReport failedAttempt = failedAttemptByDisplayedRow.get(report.getId());
+            WarrantyService.Info warranty = warranties.get(WarrantyService.normalizeSerial(report.getSerialNumber()));
+            String warrantyStatus = warranty == null ? report.getWarrantyStatus() : warranty.status();
+            Integer warrantyDays = report.getWarrantyDaysRemaining();
+            if (warranty != null)
+                warrantyDays = warranty.daysRemaining();
+            return new HardwareHealthResponse(report.getId(), report.getEndpointId(), report.getJobId(),
+                    report.getManufacturer(), report.getModel(), report.getSerialNumber(), report.getBiosVersion(),
+                    report.getCpuScore(), report.getMemoryScore(), report.getStorageScore(), report.getBatteryScore(),
+                    report.getOverallScore(), report.getOverallBand(), report.getHardwareEventCount(),
+                    warrantyStatus, warrantyDays,
+                    report.getCollectedAt(), report.isSucceeded(), report.getErrorMessage(),
+                    failedAttempt == null ? null : failedAttempt.getCollectedAt(),
+                    failedAttempt == null ? null : failedAttempt.getErrorMessage(),
+                    recommendations.getOrDefault(report.getId(), List.of()));
+        }).toList();
     }
 }

@@ -13,8 +13,11 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Parses warranty CSVs, stores {@link WarrantyRecord} rows, and answers
@@ -44,7 +47,7 @@ public class WarrantyService {
     }
 
     /** The ONE serial normalization, used at every read and write. */
-    static String normalizeSerial(String s) {
+    public static String normalizeSerial(String s) {
         return s == null ? "" : s.trim().toUpperCase(Locale.ROOT);
     }
 
@@ -85,6 +88,22 @@ public class WarrantyService {
             long days = ChronoUnit.DAYS.between(LocalDate.now(), r.getExpiresOn());
             return new Info(statusFor(days), (int) days);
         }).orElse(null);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Info> describeAll(Collection<String> serialNumbers) {
+        List<String> serials = serialNumbers.stream().map(WarrantyService::normalizeSerial)
+                .filter(s -> !s.isBlank()).distinct().toList();
+        if (serials.isEmpty()) return Map.of();
+        Map<String, Info> out = new HashMap<>();
+        LocalDate today = LocalDate.now();
+        for (WarrantyRecord record : repo.findByNormalizedSerialNumberIn(serials)) {
+            String serial = normalizeSerial(record.getSerialNumber());
+            if (out.containsKey(serial)) continue;
+            long days = ChronoUnit.DAYS.between(today, record.getExpiresOn());
+            out.put(serial, new Info(statusFor(days), (int) days));
+        }
+        return out;
     }
 
     @Transactional
