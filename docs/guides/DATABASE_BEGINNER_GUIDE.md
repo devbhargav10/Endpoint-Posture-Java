@@ -39,7 +39,7 @@ The main database files are:
 | `backend/src/main/java/com/endpointposture/**` | Java entities and repository code used by Spring/JPA and JDBC queries. |
 | `backend/src/main/resources/application.yml` | Database connection settings, Flyway configuration, and Hibernate schema validation. |
 | `docker-compose.yml` | Local PostgreSQL container configuration. |
-| `terraform/modules/postgres/` | AWS RDS PostgreSQL foundation for the future cloud deployment. |
+| [Endpoint-Posture-Terraform](https://github.com/devbhargav10/Endpoint-Posture-Terraform) | Separate AWS RDS PostgreSQL and application infrastructure source. |
 
 Database settings use environment variables such as `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD`. Do not put real secrets in committed YAML, Terraform variable files, or documentation.
 

@@ -2,9 +2,9 @@
 
 ## Infrastructure source
 
-The Java repository's `terraform/` directory is a network and private PostgreSQL foundation, validated by this repository's Terraform workflow. The [standalone Endpoint-Posture-Terraform repository](https://github.com/devbhargav10/Endpoint-Posture-Terraform) contains a broader Sydney stack for ECR, an HTTPS ALB, ECS Fargate, PostgreSQL, secrets and monitoring. Its current `main` was verified at `8f48d06631282a62c735b992ce19fd273c8d471d` on 2026-12-28.
+All infrastructure-as-code is owned by the separate [Endpoint-Posture-Terraform repository](https://github.com/devbhargav10/Endpoint-Posture-Terraform). The Java application repository does not contain Terraform source or run Terraform validation. The standalone repository's `main` at `8f48d06631282a62c735b992ce19fd273c8d471d` contains the Sydney (`ap-southeast-2`) network, PostgreSQL, ECS Fargate, ECR, ALB, KMS, IAM/OIDC, monitoring, and VPC endpoint configuration.
 
-The two repositories have not been integrated or applied together. A successful `terraform validate` is configuration evidence only; it is not deployment acceptance. Follow the standalone repository's [deployment and rollback guide](https://github.com/devbhargav10/Endpoint-Posture-Terraform/blob/main/DEPLOYMENT_AND_ROLLBACK.md) for its full workflow.
+Terraform validation and security scanning run alongside that infrastructure source. Successful static validation is configuration evidence only: it is not an account-specific plan, AWS deployment, or operational acceptance. Follow the standalone repository's [deployment and rollback guide](https://github.com/devbhargav10/Endpoint-Posture-Terraform/blob/main/DEPLOYMENT_AND_ROLLBACK.md) only after the project is explicitly approved to leave test phase.
 
 ## Worker and endpoint boundary
 
