@@ -15,7 +15,7 @@ export const HARDWARE_EXPORT_HEADERS = [
   "Overall Score",
   "Overall Band",
   "Recommendation Count",
-  "Last Successful Collection (UTC)",
+  "Last Collection Timestamp (UTC)",
   "Last Failed Attempt (UTC)",
   "Last Attempt Error",
 ];
@@ -36,7 +36,7 @@ export function hardwareExportRows(items: HardwareListItem[]): CsvValue[][] {
     item.overallBand,
     item.recommendationCount,
     item.collectedAt,
-    item.lastAttemptFailedAt,
+    item.lastAttemptFailedAt ?? (item.state === "FAILED" ? item.collectedAt : null),
     item.lastAttemptError,
   ]);
 }
