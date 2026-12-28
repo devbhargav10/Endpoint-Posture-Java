@@ -43,10 +43,10 @@ These are test methods. They do not represent a live Cisco ISE integration, prod
 | Component | Stack | Current scope |
 | --- | --- | --- |
 | Backend | Java 21, Spring Boot 3.5, Spring Security/JWT, JPA, Flyway | API, posture and hardware ingestion, assessment, job and worker lifecycle, and operator-controlled action code. Live ISE connectivity is outside the current test phase. |
-| Database | PostgreSQL 16 | Flyway-managed schema and evidence storage. |
+| Database | PostgreSQL 16 | Flyway-managed schema and evidence storage (V1–V33, V5–V7 intentionally absent). |
 | Frontend | Next.js 16, React 19, TypeScript, Tailwind, Vitest | Dashboard, login, role-aware navigation, and API client. |
-| Worker | Windows Java 21 runtime | Separately packaged worker with enrolled identity, DPAPI-protected local state, and durable SQLite result outbox. Automated PowerShell execution is opt-in and disabled by default. |
-| Infrastructure | Terraform, AWS provider 6.62 | Separate infrastructure project and future deployment foundation. No AWS deployment is active in the current test phase. |
+| Worker | Windows Java 21 runtime | Separately packaged worker with enrolled identity, DPAPI-protected local state, WinRM HTTPS transport, and durable SQLite result outbox. Automated PowerShell execution is opt-in and disabled by default. |
+| Infrastructure | Terraform, AWS provider 6.62 | Separate [Endpoint-Posture-Terraform](https://github.com/devbhargav10/Endpoint-Posture-Terraform) repository for AWS deployment; see [AWS deployment readiness guide](docs/aws-deployment/README.md). |
 
 ## Run locally with Docker Compose
 
@@ -68,7 +68,7 @@ docker compose up --build -d
 
 Open the dashboard at `http://localhost:3000`, the backend at `http://localhost:8090`, and Adminer at `http://localhost:8081`. The Compose backend uses the `linux` Spring profile and runs database migrations on startup. The Windows worker is not started by Compose. `docker compose down` keeps the named database volume; do not use `-v` if you need to preserve local database data.
 
-For a Windows-hosted backend development profile, see `backend/README.md` and `Doc/BACKEND_BEGINNER_GUIDE.md`. For the simulator implementation, see `backend/src/main/java/com/endpointposture/sim/SimulatedAgentRunner.java`. Do not place real secrets in application YAML, shell history, Terraform examples, or Git.
+For a Windows-hosted backend development profile, see `backend/README.md` and `docs/guides/BACKEND_BEGINNER_GUIDE.md`. For the simulator implementation, see `backend/src/main/java/com/endpointposture/sim/SimulatedAgentRunner.java`. Do not place real secrets in application YAML, shell history, Terraform examples, or Git.
 
 ## Configuration
 
@@ -111,7 +111,7 @@ terraform -chdir=terraform init -backend=false
 terraform -chdir=terraform validate
 ```
 
-GitHub Actions runs backend, Windows worker, frontend, and Terraform checks. CI builds both Docker images; it does not publish them to a registry or deploy AWS resources. Check [Backend release readiness](Doc/BACKEND_RELEASE_READINESS.md) for the latest test evidence and environment-specific failures. A successful package build is not the same as a green full test suite or live acceptance.
+GitHub Actions runs backend, Windows worker, frontend, and Terraform checks. CI builds both Docker images; it does not publish them to a registry or deploy AWS resources. Check [Backend release readiness](docs/guides/BACKEND_RELEASE_READINESS.md) for the latest test evidence and environment-specific failures. A successful package build is not the same as a green full test suite or live acceptance.
 
 ## Future ISE and AWS work
 
@@ -121,11 +121,14 @@ The repository contains deployment and production-readiness documentation for fu
 
 ## Documentation
 
-- `Doc/BACKEND_BEGINNER_GUIDE.md` — API/backend setup and behavior.
-- `Doc/DATABASE_BEGINNER_GUIDE.md` — schema and migrations.
-- `Doc/FRONTEND_BEGINNER_GUIDE.md` — dashboard setup and frontend structure.
-- `Doc/PROJECT_ARCHITECTURE.md` — system components and trust boundaries.
-- `Doc/BACKEND_RELEASE_READINESS.md` — test evidence, limitations, and acceptance gates.
+- `docs/guides/BACKEND_BEGINNER_GUIDE.md` — API/backend setup and behavior.
+- `docs/guides/DATABASE_BEGINNER_GUIDE.md` — schema and migrations.
+- `docs/guides/FRONTEND_BEGINNER_GUIDE.md` — dashboard setup and frontend structure.
+- `docs/guides/PROJECT_ARCHITECTURE.md` — system components and trust boundaries.
+- `docs/guides/BACKEND_RELEASE_READINESS.md` — test evidence, limitations, and acceptance gates.
 - `deploy/WORKER-DEPLOYMENT.md` — Windows service staging, identity, ACL, DPAPI, and acceptance.
-- `terraform/README.md` — infrastructure scope, local validation, and future deployment prerequisites.
 - `deploy/AWS-ECS-DEPLOYMENT.md` — protected manual deployment reference for a future approved deployment.
+- `docs/test-phase-setup.md` — local application and PostgreSQL setup.
+- `docs/simulator-guide.md` — synthetic simulator workflow and evidence limits.
+- `docs/aws-deployment/README.md` — source-of-truth, deployment prerequisites and worker boundary.
+- `docs/handoffs/` — historical PR6/PR6.7 agent handoff notes.
