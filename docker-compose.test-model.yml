@@ -1,0 +1,59 @@
+name: endpoint-posture-test-model
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: endpoint_posture_sim
+      POSTGRES_USER: ep_app
+      POSTGRES_PASSWORD: ${EP_TEST_MODEL_DB_PASSWORD:-}
+    ports:
+      - "127.0.0.1:15435:5432"
+    volumes:
+      - test_model_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ep_app -d endpoint_posture_sim"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  backend:
+    build:
+      context: ./backend
+    environment:
+      SPRING_PROFILES_ACTIVE: sim
+      PORT: 8090
+      DB_URL: jdbc:postgresql://postgres:5432/endpoint_posture_sim?tcpKeepAlive=true
+      DB_USERNAME: ep_app
+      DB_PASSWORD: ${EP_TEST_MODEL_DB_PASSWORD:-}
+      SEED_ADMIN_USER: admin
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      JWT_SECRET: ${JWT_SECRET:-}
+      POSTURE_API_KEY: ${POSTURE_API_KEY:-}
+      APP_SIM_SESSIONS: 12
+      APP_SIM_RAMP_TICKS: 1
+      APP_SIM_JOB_SECONDS: 1
+      APP_SIM_FAILURE_PERCENT: 0
+      APP_ISE_SESSION_POLL_INTERVAL_MS: 1000
+      APP_JOBS_RECONNECT_MIN_GAP_MINUTES: 0
+      EP_POWERSHELL_EXECUTION_ENABLED: "false"
+    ports:
+      - "127.0.0.1:18090:8090"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        BACKEND_URL: http://backend:8090
+    environment:
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+    ports:
+      - "127.0.0.1:13000:3000"
+    depends_on:
+      - backend
+
+volumes:
+  test_model_postgres_data:

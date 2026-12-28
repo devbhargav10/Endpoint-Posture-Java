@@ -17,8 +17,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -111,7 +109,7 @@ public class JobWorker {
     private RunResult runAgent(JobSpec spec) throws IOException, InterruptedException {
         List<String> command = new ArrayList<>(List.of(
                 "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                "-File", resolveScript(scriptFor(spec))));
+                "-File", agentRunner.resolveScript(scriptFor(spec))));
         command.addAll(AgentArgs.of(spec, serverUrlFor(spec)));
         return execute(command, spec.processTimeoutSeconds());
     }
@@ -144,17 +142,6 @@ public class JobWorker {
         return postureProps.getApiKey() == null || postureProps.getApiKey().isBlank()
                 ? Map.of()
                 : Map.of(API_KEY_ENV_VAR, postureProps.getApiKey());
-    }
-
-    private String resolveScript(String configured) throws IOException {
-        if (configured == null || configured.isBlank()) {
-            throw new IOException("Agent script path is not configured");
-        }
-        Path path = Path.of(configured).toAbsolutePath().normalize();
-        if (!Files.isRegularFile(path)) {
-            throw new IOException("Agent script not found: " + path);
-        }
-        return path.toString();
     }
 
     /**

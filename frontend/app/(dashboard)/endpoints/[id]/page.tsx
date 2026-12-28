@@ -66,6 +66,8 @@ export default function EndpointDetailPage() {
   const { id } = useParams<{ id: string }>();
 
   const [endpoint, setEndpoint] = useState<EndpointResponse | null>(null);
+  const [endpointLoadError, setEndpointLoadError] = useState<string | null>(null);
+  const [endpointNotFound, setEndpointNotFound] = useState(false);
   const [posture, setPosture] = useState<AssessmentResponse | null>(null);
   const [postureHistory, setPostureHistory] = useState<PageResponse<AssessmentResponse> | null>(null);
   const [posturePage, setPosturePage] = useState(0);
@@ -103,6 +105,9 @@ export default function EndpointDetailPage() {
   const loadAll = useCallback(async () => {
     const requestId = ++endpointRequestId.current;
     setLoading(true);
+    setEndpoint(null);
+    setEndpointLoadError(null);
+    setEndpointNotFound(false);
     try {
       const ep = await api.getEndpoint(id);
       if (requestId !== endpointRequestId.current) return;
@@ -132,8 +137,13 @@ export default function EndpointDetailPage() {
       if (auditRes.status === "fulfilled") setAudits(auditRes.value);
       if (diagRes.status === "fulfilled") setDiagnostic(diagRes.value);
       if (secRes.status === "fulfilled") setSecurity(secRes.value);
-    } catch {
-      // Endpoint might not exist
+    } catch (error) {
+      if (requestId !== endpointRequestId.current) return;
+      const status = error && typeof error === "object" && "status" in error
+        ? (error as { status?: unknown }).status
+        : null;
+      if (status === 404) setEndpointNotFound(true);
+      else setEndpointLoadError(error instanceof Error ? error.message : "Unable to load endpoint data.");
     } finally {
       if (requestId === endpointRequestId.current) setLoading(false);
     }
@@ -248,10 +258,17 @@ export default function EndpointDetailPage() {
   if (!endpoint) {
     return (
       <div className="panel p-8 text-center">
-        <div className="text-base font-semibold text-ink">Endpoint Not Found</div>
+        <div className="text-base font-semibold text-ink">
+          {endpointNotFound ? "Endpoint Not Found" : "Endpoint Data Unavailable"}
+        </div>
         <p className="mt-1 text-xs text-muted">
-          The requested device identifier does not exist or has been removed.
+          {endpointNotFound
+            ? "The requested device identifier does not exist or has been removed."
+            : endpointLoadError ?? "Unable to load endpoint data."}
         </p>
+        {!endpointNotFound && (
+          <button onClick={loadAll} className="mt-4 text-xs text-accent hover:underline">Retry</button>
+        )}
         <Link
           href="/endpoints"
           className="mt-4 inline-flex items-center gap-1.5 text-xs text-accent hover:underline"

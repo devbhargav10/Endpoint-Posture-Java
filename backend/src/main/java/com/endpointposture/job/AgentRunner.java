@@ -21,4 +21,13 @@ public interface AgentRunner {
      * @throws InterruptedException if the calling thread was interrupted (the process is killed)
      */
     AgentRunResult run(AgentCommand command) throws IOException, InterruptedException;
+
+    /**
+     * Resolve a configured agent script for this runner. Simulated runners keep
+     * the configured script name so they can select the matching synthetic agent
+     * without requiring a Windows script file in the backend container.
+     */
+    default String resolveScript(String configured) throws IOException {
+        return configured;
+    }
 }

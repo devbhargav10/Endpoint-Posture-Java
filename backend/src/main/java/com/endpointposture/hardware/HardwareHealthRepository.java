@@ -31,7 +31,7 @@ public interface HardwareHealthRepository extends JpaRepository<HardwareHealthRe
         @Query(value = """
                         SELECT DISTINCT ON (endpoint_id) *
                         FROM hardware_health
-                        ORDER BY endpoint_id, collected_at DESC
+                        ORDER BY endpoint_id, collected_at DESC, id DESC
                         """, nativeQuery = true)
         List<HardwareHealthReport> findLatestPerEndpoint();
 
@@ -42,7 +42,7 @@ public interface HardwareHealthRepository extends JpaRepository<HardwareHealthRe
                         SELECT DISTINCT ON (endpoint_id) *
                         FROM hardware_health
                         WHERE succeeded = TRUE
-                        ORDER BY endpoint_id, collected_at DESC
+                        ORDER BY endpoint_id, collected_at DESC, id DESC
                         """, nativeQuery = true)
         List<HardwareHealthReport> findLatestSuccessfulPerEndpoint();
 

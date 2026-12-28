@@ -31,6 +31,13 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("Jobs page enqueue access", () => {
+  it("explains that simulator jobs are synthetic and Windows collection is a separate path", () => {
+    render(<JobsPage />);
+
+    expect(screen.getByText(/Simulator runs use synthetic reports/)).toBeTruthy();
+    expect(screen.getByText(/Windows PowerShell collection is a separate path/)).toBeTruthy();
+  });
+
   it("keeps enqueue available to permitted roles and submits the selected endpoint and job type", async () => {
     render(<JobsPage />);
     fireEvent.click(screen.getByRole("button", { name: "Enqueue Job" }));
