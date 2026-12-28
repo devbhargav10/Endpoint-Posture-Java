@@ -38,6 +38,7 @@ Effort: XS under half a day, S about 1 day, M 2 to 4 days, L 1 to 2 weeks, XL mo
 | E2 | Security indicators | V17, `indicator/`, agent, tab |
 | S1 | Job list bounded, 30 day job retention | V18, `JobRetentionScheduler`, `limit` clamp |
 | S2 | N+1 fix | `AssessmentService` batches checks (1000 ids per query) |
+| S14 | Hardware/warranty response batching | PR #32: batch-loads hardware recommendations and normalized latest warranty records for report collections; preserves single-report compatibility. |
 | S3 | `/posture/latest` for the newest assessment | `PostureQueryController` returns `204` |
 | S4 | Reconnect minimum gap | `app.jobs.reconnect-min-gap-minutes` |
 | S5 | `AgentRunner` and `shard` | `LocalProcessAgentRunner`, V19 |
