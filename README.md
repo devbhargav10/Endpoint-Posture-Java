@@ -25,9 +25,9 @@ The Linux backend profile does not launch `powershell.exe` or run the local work
 | Database | PostgreSQL 16 | Flyway applies 29 ordered migrations through V32 (V5–V7 are intentionally absent). |
 | Frontend | Next.js 16, React 19, TypeScript, Tailwind, Vitest | Dashboard, login, role-aware navigation and API client. Run lint, typecheck, tests and build as documented below. |
 | Worker | Windows Java 21 runtime | Separately packaged; service installation and real Windows SCM/DPAPI acceptance remain environment-specific. |
-| Infrastructure | Terraform, AWS provider 6.62 | VPC/subnet/security-group and private RDS foundation only. It does not create compute, ALB/TLS ingress, runner fleet, IAM workload roles, VPN/site routes, or monitoring. |
+| Infrastructure | Terraform in this repository plus a separate Terraform repository | This repository validates its VPC and private RDS foundation. The standalone repository defines the larger ECS application stack; it is not integrated or deployed by this Java repository. |
 
-Deployment: the application is deployed on AWS, configured manually through the AWS Console. Terraform currently covers only the network and database foundation; automating the rest is planned.
+Deployment acceptance is pending. The Java repository's Terraform is a network and database foundation. The standalone [Endpoint-Posture-Terraform repository](https://github.com/devbhargav10/Endpoint-Posture-Terraform) defines ECR, ALB, ECS and additional AWS resources, but its application deployment and external Windows worker path still require account-specific setup and verification. See the [AWS deployment readiness guide](docs/aws-deployment/README.md).
 
 ## Run locally with Docker Compose
 
@@ -107,4 +107,7 @@ Before production, validate the deployed ISE certificate chain and hostname, per
 - `Doc/BACKEND_RELEASE_READINESS.md` — test evidence, limitations and acceptance gates.
 - `deploy/WORKER-DEPLOYMENT.md` — Windows service staging, identity, ACL, DPAPI and acceptance.
 - `terraform/README.md` — infrastructure scope, local validation and deployment prerequisites.
+- `docs/test-phase-setup.md` — local application and PostgreSQL setup.
+- `docs/simulator-guide.md` — synthetic simulator workflow and evidence limits.
+- `docs/aws-deployment/README.md` — source-of-truth, deployment prerequisites and worker boundary.
 For the protected, manual ECS application deployment workflow and required GitHub environment variables, see [deploy/AWS-ECS-DEPLOYMENT.md](deploy/AWS-ECS-DEPLOYMENT.md).
