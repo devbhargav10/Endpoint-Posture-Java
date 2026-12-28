@@ -93,7 +93,7 @@ export default function JobsPage() {
         <div>
           <h1 className="text-xl font-bold tracking-tight text-ink">Assessment Job Queue</h1>
           <p className="mt-1 text-xs text-muted">
-            Live queue of posture and hardware checks processed by background PowerShell agents.
+            Live queue handled by the configured runner. Simulator runs use synthetic reports; Windows PowerShell collection is a separate path.
           </p>
         </div>
 

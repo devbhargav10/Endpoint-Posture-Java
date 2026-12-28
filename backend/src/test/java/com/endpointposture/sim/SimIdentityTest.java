@@ -25,4 +25,10 @@ class SimIdentityTest {
         assertThrows(IllegalArgumentException.class, () -> SimIdentity.indexFromIp("192.168.1.5"));
         assertThrows(IllegalArgumentException.class, () -> SimIdentity.indexFromIp(null));
     }
+
+    @Test
+    void resolvesSimulatorDiscoveredHostnamesAndAddresses() {
+        assertEquals(42, SimIdentity.indexFromTarget("SIM-00042"));
+        assertEquals(42, SimIdentity.indexFromTarget("10.0.0.42"));
+    }
 }

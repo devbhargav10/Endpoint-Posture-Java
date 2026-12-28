@@ -28,4 +28,12 @@ public final class SimIdentity {
         }
         return (Integer.parseInt(p[1]) << 16) | (Integer.parseInt(p[2]) << 8) | Integer.parseInt(p[3]);
     }
+
+    /** Resolves the endpoint name used by simulator-discovered sessions. */
+    public static int indexFromTarget(String target) {
+        if (target != null && target.matches("SIM-[0-9]{5}")) {
+            return Integer.parseInt(target.substring(4));
+        }
+        return indexFromIp(target);
+    }
 }
