@@ -20,6 +20,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -58,6 +59,46 @@ class HardwareHealthServiceReportTest {
                 .cpuScore(ok ? 90 : null).memoryScore(ok ? 90 : null).storageScore(ok ? 90 : null)
                 .overallScore(ok ? 90 : null).overallBand(ok ? HardwareBand.HEALTHY : null)
                 .rawReport(Map.of()).collectedAt(at).build();
+    }
+
+
+    @Test
+    void latestFleetBatchLoadsRecommendationsAndWarrantyOnceForAllReports() {
+        UUID firstId = UUID.randomUUID();
+        UUID secondId = UUID.randomUUID();
+        HardwareHealthReport first = HardwareHealthReport.builder()
+                .id(firstId).endpointId(UUID.randomUUID()).serialNumber("SN1")
+                .succeeded(true).overallScore(90).overallBand(HardwareBand.HEALTHY)
+                .rawReport(Map.of()).collectedAt(Instant.now()).build();
+        HardwareHealthReport second = HardwareHealthReport.builder()
+                .id(secondId).endpointId(UUID.randomUUID()).serialNumber("SN2")
+                .succeeded(true).overallScore(85).overallBand(HardwareBand.HEALTHY)
+                .rawReport(Map.of()).collectedAt(Instant.now()).build();
+        when(healthRepo.findLatestSuccessfulPerEndpoint()).thenReturn(List.of(first, second));
+        when(healthRepo.findLatestPerEndpoint()).thenReturn(List.of(first, second));
+        when(recoRepo.findByHardwareHealthIdIn(List.of(firstId, secondId))).thenReturn(List.of(
+                HardwareRecommendation.builder().hardwareHealthId(firstId)
+                        .priority(HardwareRecommendation.RecommendationPriority.HIGH)
+                        .area("Storage").action("Replace disk").build()));
+        when(warrantyService.describeAll(List.of("SN1", "SN2"))).thenReturn(Map.of(
+                "SN1", new WarrantyService.Info("EXPIRING_SOON", 12),
+                "SN2", new WarrantyService.Info("COVERED", 45)));
+
+        List<HardwareHealthResponse> result = service.getLatestForAllEndpoints();
+
+        assertEquals(2, result.size());
+        assertEquals("EXPIRING_SOON", result.get(0).warrantyStatus());
+        assertEquals(12, result.get(0).warrantyDaysRemaining());
+        assertEquals(1, result.get(0).recommendations().size());
+        assertEquals("Replace disk", result.get(0).recommendations().get(0).action());
+        assertEquals("COVERED", result.get(1).warrantyStatus());
+        assertEquals(45, result.get(1).warrantyDaysRemaining());
+        assertTrue(result.get(1).recommendations().isEmpty());
+
+        verify(recoRepo, times(1)).findByHardwareHealthIdIn(List.of(firstId, secondId));
+        verify(recoRepo, never()).findByHardwareHealthId(any());
+        verify(warrantyService, times(1)).describeAll(List.of("SN1", "SN2"));
+        verify(warrantyService, never()).describe(any());
     }
 
     // ---- scoring ----
