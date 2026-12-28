@@ -7,7 +7,9 @@ import {
 } from "lucide-react";
 import { api, HardwareListItem, HardwareSummary } from "@/lib/api";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { PaginationBar } from "@/components/ui/PaginationBar";
+import { ExportCsvButton, PaginationBar } from "@/components/ui/PaginationBar";
+import { datedFilename, downloadCsv } from "@/lib/csv";
+import { HARDWARE_EXPORT_HEADERS, hardwareExportRows } from "@/lib/hardwareCsv";
 import { usePolling } from "@/lib/usePolling";
 import { can, DENIED_HINT } from "@/lib/permissions";
 
@@ -42,6 +44,8 @@ export default function HardwarePage() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [recos, setRecos] = useState<Record<string, Recommendation[]>>({});
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   // UI convenience only: the backend @PreAuthorize rule is the real control.
   const mayEnqueue = can("enqueue");
@@ -103,6 +107,40 @@ export default function HardwarePage() {
     setTimeout(() => setActionNotice(null), 5000);
   }
 
+  async function exportCsv() {
+    setExporting(true);
+    setExportError(null);
+    try {
+      const exportPageSize = 200;
+      const first = await api.hardwarePage({
+        page: 0,
+        size: exportPageSize,
+        q: debounced,
+        band: bandFilter,
+      });
+      const all = [...first.items];
+      const exportPageCount = Math.ceil(first.total / exportPageSize);
+
+      for (let exportPage = 1; exportPage < exportPageCount; exportPage += 1) {
+        const result = await api.hardwarePage({
+          page: exportPage,
+          size: exportPageSize,
+          q: debounced,
+          band: bandFilter,
+        });
+        if (result.items.length === 0) break;
+        all.push(...result.items);
+      }
+
+      downloadCsv(datedFilename("hardware-health"), HARDWARE_EXPORT_HEADERS, hardwareExportRows(all));
+      setActionNotice(`Exported ${all.length} of ${first.total} matching hardware records to CSV.`);
+    } catch (err) {
+      setExportError(err instanceof Error ? err.message : "Failed to export hardware records.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(total, page * pageSize);
@@ -118,6 +156,11 @@ export default function HardwarePage() {
           </p>
         </div>
         <div className="flex items-center gap-2.5">
+          <ExportCsvButton
+            onClick={exportCsv}
+            disabled={total === 0 || exporting}
+            label={exporting ? "Exporting…" : "Export all CSV"}
+          />
           <button
             onClick={load}
             disabled={loading}
@@ -141,6 +184,11 @@ export default function HardwarePage() {
       {actionNotice && (
         <div className="rounded-lg border border-accent/30 bg-accent/10 px-4 py-2 text-xs font-medium text-accent">
           {actionNotice}
+        </div>
+      )}
+      {exportError && (
+        <div role="alert" className="rounded-lg border border-bad/30 bg-bad/10 px-4 py-2 text-xs text-bad">
+          {exportError}
         </div>
       )}
 
