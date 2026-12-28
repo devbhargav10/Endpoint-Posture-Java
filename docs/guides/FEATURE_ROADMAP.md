@@ -59,6 +59,7 @@ Effort: XS under half a day, S about 1 day, M 2 to 4 days, L 1 to 2 weeks, XL mo
 | T1 | Tests for ISE session XML parsing and `ErsIseTransport` | `IseSessionClientXmlTest`, `ErsIseTransportTest` |
 | T2 | Frontend tests | vitest: csv, session, permissions, usePagination |
 | F1 | Fleet-list cap on every unbounded list | `/endpoints`, `/posture/latest`, `/hardware-health/latest`, `/applications`, `/ports` |
+| F2 | Filtered hardware health CSV export | Hardware page exports all matching records in bounded pages; shared CSV serialization protects spreadsheet consumers; `hardwareCsv.test.ts` covers nulls, failure states and formula-like text. |
 
 Removed: R1, R2, R3 (remediation).
 
