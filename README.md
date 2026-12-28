@@ -104,14 +104,11 @@ npm run build
 cd ..\worker-runtime
 mvn -B clean verify "-Duser.timezone=UTC"
 
-# Terraform validation only. This does not deploy infrastructure.
-cd ..
-terraform fmt -check -recursive terraform
-terraform -chdir=terraform init -backend=false
-terraform -chdir=terraform validate
+# Infrastructure validation is maintained in the standalone repository:
+# https://github.com/devbhargav10/Endpoint-Posture-Terraform
 ```
 
-GitHub Actions runs backend, Windows worker, frontend, and Terraform checks. CI builds both Docker images; it does not publish them to a registry or deploy AWS resources. Check [Backend release readiness](docs/guides/BACKEND_RELEASE_READINESS.md) for the latest test evidence and environment-specific failures. A successful package build is not the same as a green full test suite or live acceptance.
+GitHub Actions in this repository runs backend, Windows worker, frontend, API contract integration, and Docker image build checks. Terraform formatting, validation, and security scans run in the standalone [Endpoint-Posture-Terraform](https://github.com/devbhargav10/Endpoint-Posture-Terraform) repository. These workflows do not publish application images or deploy AWS resources. Check [Backend release readiness](docs/guides/BACKEND_RELEASE_READINESS.md) for the latest test evidence and environment-specific failures. A successful package build is not the same as a green full test suite or live acceptance.
 
 ## Future ISE and AWS work
 

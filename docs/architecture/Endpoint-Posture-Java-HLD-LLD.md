@@ -1,6 +1,8 @@
 # Endpoint-Posture-Java
 ## High-Level Design (HLD), System Architecture and AWS Deployment Blueprint
 
+> **Historical design reference:** This document includes proposed repository layouts and infrastructure descriptions from earlier project stages. Terraform source of truth is now the separate [Endpoint-Posture-Terraform repository](https://github.com/devbhargav10/Endpoint-Posture-Terraform). Any `terraform/` paths below are historical references, not directories in the current Java repository. The application remains in test phase; no AWS deployment or live Cisco ISE integration is implied.
+
 **Document status:** Architecture proposal / target-state design  
 **Prepared:** 18 November 2026  
 **Primary deployment decision:** Amazon ECS on AWS Fargate, with Amazon ECR  

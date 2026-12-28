@@ -1,6 +1,6 @@
 # Endpoint Posture project architecture
 
-This document explains the architecture of the whole project: what problem it solves, why the worker layer exists, how the backend and collectors cooperate, what the Terraform foundation builds, and which parts are implemented versus planned.
+This document explains the application architecture: what problem it solves, why the worker layer exists, how the backend and collectors cooperate, and how the separately maintained Terraform project fits into the future deployment design.
 
 It is written as a guided tour. Start at [the problem and solution](#1-the-problem-this-project-solves), then follow the diagrams from system view to a single job. For Java terminology, see [BACKEND_BEGINNER_GUIDE.md](BACKEND_BEGINNER_GUIDE.md).
 
@@ -258,7 +258,7 @@ flowchart LR
 
 ## 9. AWS / Terraform architecture
 
-The Terraform code is an **infrastructure foundation** for the production target in `Doc/DECISIONS.md`; it is not a complete application deployment. The actual Terraform modules currently create network boundaries and PostgreSQL RDS. They do not create the backend compute, worker EC2 fleet, public load balancer, TLS certificate, VPN/site routing, or application secret injection.
+Infrastructure-as-code is maintained in the separate [Endpoint-Posture-Terraform repository](https://github.com/devbhargav10/Endpoint-Posture-Terraform). Its current main models the Sydney (`ap-southeast-2`) VPC/network, PostgreSQL, ECS Fargate application services, ECR, ALB, KMS, IAM/OIDC, monitoring, and VPC endpoints. The Java repository does not contain Terraform source. These files model a possible deployment; no AWS resources are deployed or accepted in the current test phase.
 
 ```mermaid
 flowchart TB
@@ -288,11 +288,11 @@ flowchart TB
 
 | Terraform area | Current responsibility |
 |---|---|
-| `terraform/main.tf` | Composes network and PostgreSQL modules and supplies shared naming/tags. |
-| `terraform/modules/network` | Two-AZ VPC; public edge, private application, and isolated data subnets; route tables; edge, worker, application, and database security groups; optional NAT. |
-| `terraform/modules/postgres` | Encrypted, private PostgreSQL RDS instance, subnet group, managed master password, backups, storage autoscaling, optional Multi-AZ, and deletion protection. |
-| `terraform/environments/*.tfvars.example` | Example environment inputs for dev/staging/prod. |
-| `terraform/environments/*.backend.hcl.example` | Separate remote Terraform state keys for environments. |
+| Standalone Terraform root | Composes network, PostgreSQL, and application deployment resources. |
+| Standalone `modules/network` | VPC, subnets, routing, flow logs, security groups, explicit rules, and VPC endpoint integration. |
+| Standalone `modules/postgres` | Private encrypted PostgreSQL RDS, subnet group, backups, monitoring, and application-only access. |
+| Standalone `environments/` | Placeholder-only dev, demo, staging, and production inputs and backend examples. |
+| Standalone Terraform workflow | Format, backend-free validation, TFLint, Checkov, and Trivy checks run beside infrastructure source. |
 
 ### Intended network permissions
 
@@ -344,6 +344,6 @@ Follow one concept from the diagram into code:
 | Session discovery | `session/IseSessionWatcher.java`, `session/IseSessionClient.java`, `session/SessionBatchWriter.java` |
 | Evidence storage | `posture/PostureIngestService.java`, plus `hardware/`, `diagnostic/`, and `indicator/` ingest services |
 | ISE actions | `ise/IseActionController.java`, `IseActionService.java`, `ErsIseTransport.java` |
-| AWS foundation | `terraform/main.tf`, `terraform/modules/network/`, `terraform/modules/postgres/` |
+| AWS infrastructure | [Standalone Endpoint-Posture-Terraform repository](https://github.com/devbhargav10/Endpoint-Posture-Terraform) |
 
-For simple explanations of controllers, services, entities, DTOs, and key methods, see [BACKEND_BEGINNER_GUIDE.md](BACKEND_BEGINNER_GUIDE.md). For data tables and migrations, see [DATABASE_BEGINNER_GUIDE.md](DATABASE_BEGINNER_GUIDE.md). For routes and browser interactions, see [FRONTEND_BEGINNER_GUIDE.md](FRONTEND_BEGINNER_GUIDE.md). For deployment decisions and current open work, see [DECISIONS.md](DECISIONS.md), [TERRAFORM README](../terraform/README.md), and [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md).
+For simple explanations of controllers, services, entities, DTOs, and key methods, see [BACKEND_BEGINNER_GUIDE.md](BACKEND_BEGINNER_GUIDE.md). For data tables and migrations, see [DATABASE_BEGINNER_GUIDE.md](DATABASE_BEGINNER_GUIDE.md). For routes and browser interactions, see [FRONTEND_BEGINNER_GUIDE.md](FRONTEND_BEGINNER_GUIDE.md). For deployment decisions and current open work, see [DECISIONS.md](DECISIONS.md), [standalone Terraform repository](https://github.com/devbhargav10/Endpoint-Posture-Terraform), and [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md).

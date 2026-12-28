@@ -1,4 +1,6 @@
-# Deploying the VE Compliance Engine on AWS: Beginner Guide
+# Historical AWS EC2 demo walkthrough (deprecated)
+
+> **Do not use this as a deployment runbook.** This guide describes an older EC2-based demo in Mumbai (`ap-south-1`) and conflicts with the current test-phase architecture and Sydney infrastructure design. The project is not deployed to AWS, and live Cisco ISE connectivity is deferred. Current infrastructure source is the separate [Endpoint-Posture-Terraform repository](https://github.com/devbhargav10/Endpoint-Posture-Terraform), targeting Sydney (`ap-southeast-2`). Do not follow the operational commands below or provision resources from this historical walkthrough.
 
 Goal: a working, demo-able deployment you can describe on a resume, built with roughly $200 of credits.
 

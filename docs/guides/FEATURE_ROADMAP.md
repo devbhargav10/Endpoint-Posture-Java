@@ -1,6 +1,6 @@
 # VE Compliance Engine: Feature Roadmap
 
-Version 3.1, 2026-11-02. Companion to `Doc/PROJECT_COMPLETE_GUIDE.md`, `Doc/DECISIONS.md` and `Doc/ROADMAP.md` (infrastructure).
+Version 3.2, 2026-12-28. Application feature and hardening roadmap. Infrastructure ownership and validation live in the separate [Endpoint-Posture-Terraform repository](https://github.com/devbhargav10/Endpoint-Posture-Terraform).
 
 Scope: application features and hardening. Application remediation is **out of scope** (`DECISIONS.md` D1).
 
@@ -32,12 +32,13 @@ Effort: XS under half a day, S about 1 day, M 2 to 4 days, L 1 to 2 weeks, XL mo
 | C1 | RBAC | four roles, `@PreAuthorize`, user management, `RbacAccessTest` |
 | C2 | Login lockout | V14, `LoginAttemptService`, `AuthLockoutTest` |
 | C3a | Frontend container | `frontend/Dockerfile`, compose service |
-| C4 | CI: tests, frontend build, image push to GHCR | `ci.yml` (lowercase tag, needs backend and frontend) |
+| C4 | CI: backend, Windows worker, frontend, API contract integration, and Docker image builds | `.github/workflows/ci.yml`; image builds use `push: false` and do not publish or deploy |
 | C5 | Metrics | `JobQueueMetrics`, `ise_watcher_tick_seconds`, `/actuator/prometheus` (admin) |
 | E1 | On-demand diagnostics | V16, `diagnostic/`, agent, tab |
 | E2 | Security indicators | V17, `indicator/`, agent, tab |
 | S1 | Job list bounded, 30 day job retention | V18, `JobRetentionScheduler`, `limit` clamp |
 | S2 | N+1 fix | `AssessmentService` batches checks (1000 ids per query) |
+| S14 | Hardware/warranty response batching | PR #32: batch-loads hardware recommendations and normalized latest warranty records for report collections; preserves single-report compatibility. |
 | S3 | `/posture/latest` for the newest assessment | `PostureQueryController` returns `204` |
 | S4 | Reconnect minimum gap | `app.jobs.reconnect-min-gap-minutes` |
 | S5 | `AgentRunner` and `shard` | `LocalProcessAgentRunner`, V19 |
@@ -54,7 +55,7 @@ Effort: XS under half a day, S about 1 day, M 2 to 4 days, L 1 to 2 weeks, XL mo
 | B2 | Per-IP login rate limit (429), idle buckets evicted | `LoginRateLimiter`, tests |
 | B3 | Security headers (backend filter and `next.config.mjs`) | `SecurityHeadersFilter` |
 | B4 | Startup warnings for `verify-tls=false` and public docs | `StartupSecurityLogger` |
-| B5 | Production checklist | `Doc/PRODUCTION_CHECKLIST.md` |
+| B5 | Production checklist | `docs/guides/PRODUCTION_CHECKLIST.md` |
 | T1 | Tests for ISE session XML parsing and `ErsIseTransport` | `IseSessionClientXmlTest`, `ErsIseTransportTest` |
 | T2 | Frontend tests | vitest: csv, session, permissions, usePagination |
 | F1 | Fleet-list cap on every unbounded list | `/endpoints`, `/posture/latest`, `/hardware-health/latest`, `/applications`, `/ports` |
@@ -92,9 +93,9 @@ Scale numbers are measured on the simulator, not on real hardware. Pre-S12 resul
 | Browser security | CSP still allows `'unsafe-inline'` and `'unsafe-eval'` for Next.js; tighten with nonces. The JWT lives in `sessionStorage` |
 | Agent credential | Least-privilege service account (`DECISIONS.md` D7) |
 | Logging and backups | Structured logging, log shipping, Postgres backup and restore test (accounting for 90-day retention disk profile) |
-| CI | Backend container is pending (`Doc/DECISIONS.md` D2); frontend image is pushed on `main` |
-| Tests | No end-to-end test of the frontend against a running backend |
-| Deploy kit | `deploy/` contains WinSW xml, service account, secrets, install, Caddy proxy and smoke test scripts for Option A (`Doc/PRODUCTION_CHECKLIST.md`) |
+| CI | Backend and frontend images are built in CI after backend, worker, and frontend checks pass; images are not pushed to a registry or deployed. |
+| Tests | CI runs frontend API contract integration against a packaged backend; live ISE and endpoint acceptance remain external gates. |
+| Deploy kit | `deploy/` contains future deployment references and Windows worker setup/acceptance scripts; none are authorization to deploy during test phase (`docs/guides/PRODUCTION_CHECKLIST.md`). |
 
 ---
 
